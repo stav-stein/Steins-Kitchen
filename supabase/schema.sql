@@ -15,6 +15,11 @@ create index if not exists recipes_created_at_idx on public.recipes (created_at 
 -- Row level security with no policies blocks the public anon key entirely.
 alter table public.recipes enable row level security;
 
+-- Newer Supabase projects don't grant table access automatically, so give the
+-- server's role (used by the secret key) access explicitly.
+grant usage on schema public to service_role;
+grant select, insert, update, delete on table public.recipes to service_role;
+
 -- Recipe photos. Public so the app can show them by URL; only the server can upload.
 insert into storage.buckets (id, name, public, file_size_limit, allowed_mime_types)
 values (
