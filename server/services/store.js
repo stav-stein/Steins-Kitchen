@@ -118,6 +118,11 @@ function createSupabaseStore(client) {
 
   return {
     kind: 'supabase',
+    // A tiny query that counts as project activity, so the free tier doesn't pause.
+    async ping() {
+      const { error } = await table().select('id').limit(1);
+      check(error, 'checking the database');
+    },
     async listRecipes() {
       const { data, error } = await table()
         .select('id, data')
