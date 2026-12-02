@@ -1,5 +1,7 @@
 {
-  "app": { "name": "Stein's Kitchen" },
+  "app": {
+    "name": "Stein's Kitchen"
+  },
   "nav": {
     "cookbook": "Cookbook",
     "add": "Add"
@@ -82,7 +84,19 @@
     "bulkMaxNote": "Up to {{max}} items per run. Duplicates are skipped.",
     "bulkSkippedInvalid": "{{count}} field(s) had invalid URLs and were skipped.",
     "bulkTruncated": "Only the first {{max}} unique items will be processed.",
-    "bulkTruncatedGroups": "Only the first {{max}} recipes will be processed."
+    "bulkTruncatedGroups": "Only the first {{max}} recipes will be processed.",
+    "fromText": "Paste Text",
+    "textIntro": "Paste a recipe from WhatsApp, an email, notes or a website that wouldn't load. Extra text around the recipe is fine.",
+    "textPlaceholder": "Paste the recipe here…",
+    "textSourcePlaceholder": "Original link (optional)",
+    "textButton": "Read Recipe",
+    "textTooShort": "Paste a bit more — at least a few lines of the recipe.",
+    "previewHintText": "Recipe read from your pasted text. Review it, add a photo if you like, then save.",
+    "urlFailedTitle": "Couldn't read that link",
+    "urlFailedHint": "Some sites block apps from reading them. You can still save this recipe:",
+    "urlFailedScreenshot": "Use screenshot",
+    "urlFailedPaste": "Paste text",
+    "urlFailedRetry": "Try again"
   },
   "form": {
     "title": "Recipe Title",
