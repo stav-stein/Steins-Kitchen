@@ -1,12 +1,8 @@
 const express = require('express');
 const multer = require('multer');
-const path = require('path');
-const fs = require('fs');
+const { getStore } = require('../services/store');
 
 const router = express.Router();
-
-const uploadsDir = path.join(__dirname, '../data/uploads');
-if (!fs.existsSync(uploadsDir)) fs.mkdirSync(uploadsDir, { recursive: true });
 
 const upload = multer({
   storage: multer.memoryStorage(),
@@ -18,12 +14,18 @@ const upload = multer({
 });
 
 // POST /api/upload — save image and return its URL
-router.post('/', upload.single('image'), (req, res) => {
+router.post('/', upload.single('image'), async (req, res) => {
   if (!req.file) return res.status(400).json({ error: 'No image provided' });
-  const ext = path.extname(req.file.originalname) || '.jpg';
-  const filename = `${Date.now()}-${Math.random().toString(36).slice(2)}${ext}`;
-  fs.writeFileSync(path.join(uploadsDir, filename), req.file.buffer);
-  res.json({ url: `/uploads/${filename}` });
+  try {
+    const url = await getStore().saveImage(req.file.buffer, {
+      originalName: req.file.originalname,
+      mimeType: req.file.mimetype,
+    });
+    res.json({ url });
+  } catch (err) {
+    console.error('Image upload error:', err.message);
+    res.status(500).json({ error: err.message || 'Upload failed' });
+  }
 });
 
 module.exports = router;

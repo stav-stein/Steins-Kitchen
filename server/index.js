@@ -19,15 +19,13 @@ const PORT = Number.isFinite(parsedPort)
     ? 8080
     : 3001;
 
-// Ensure data directories exist
-const dataDir = path.join(__dirname, 'data');
-const uploadsDir = path.join(dataDir, 'uploads');
-if (!fs.existsSync(dataDir)) fs.mkdirSync(dataDir, { recursive: true });
-if (!fs.existsSync(uploadsDir)) fs.mkdirSync(uploadsDir, { recursive: true });
+const { getStore, UPLOADS_DIR } = require('./services/store');
+const store = getStore();
 
 app.use(cors());
 app.use(express.json({ limit: '10mb' }));
-app.use('/uploads', express.static(uploadsDir));
+// Images saved before the move to Supabase, and all images in local development.
+if (fs.existsSync(UPLOADS_DIR)) app.use('/uploads', express.static(UPLOADS_DIR));
 
 app.use('/api/extract', extractRoutes);
 app.use('/api/recipes', recipesRoutes);
@@ -47,6 +45,11 @@ if (fs.existsSync(clientIndex)) {
 const host = process.env.HOST || '0.0.0.0';
 const server = app.listen(PORT, host, () => {
   console.log(`🍳 Stein's Kitchen server running on http://${host}:${PORT}`);
+  console.log(
+    store.kind === 'supabase'
+      ? '   Storage: Supabase'
+      : '   Storage: local disk (server/data). Set SUPABASE_URL and SUPABASE_SECRET_KEY to use Supabase.'
+  );
   if (!(process.env.ANTHROPIC_API_KEY || '').trim()) {
     console.warn('⚠️  ANTHROPIC_API_KEY is empty — URL/image recipe extraction will fail.');
   } else {

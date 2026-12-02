@@ -29,6 +29,30 @@ Open http://localhost:5173 in your browser.
 
 ---
 
+## Storage (Supabase)
+
+Without Supabase settings, recipes and images are saved on local disk in `server/data`
+(fine for local development). In production they live in Supabase's free tier:
+
+1. In the Supabase dashboard, open **SQL Editor → New query**, paste
+   [`supabase/schema.sql`](supabase/schema.sql) and click **Run**. This creates the
+   `recipes` table and the public `recipe-images` bucket.
+2. Set these environment variables on the server (and in `.env` locally if you want):
+   - `SUPABASE_URL` — `https://<project-ref>.supabase.co`
+   - `SUPABASE_SECRET_KEY` — Project Settings → API Keys → secret key (server only)
+3. To copy existing recipes and images from `server/data` into Supabase, run once where
+   that data lives:
+   ```bash
+   node server/scripts/migrate-to-supabase.js --dry-run
+   node server/scripts/migrate-to-supabase.js
+   ```
+   It is safe to run again; recipes already in Supabase are skipped.
+
+Free Supabase projects pause after about a week with no activity; open the project in
+the dashboard to resume it.
+
+---
+
 ## Features
 
 ### Add a Recipe
