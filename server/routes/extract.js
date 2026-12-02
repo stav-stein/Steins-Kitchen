@@ -2,7 +2,12 @@ const express = require('express');
 const multer = require('multer');
 const { extractRecipe } = require('../services/claudeClient');
 const { getStore } = require('../services/store');
-const { extractFromUrl, instagramEmbedUrl, isInstagramUrl } = require('../services/urlExtractor');
+const {
+  extractFromUrl,
+  instagramEmbedUrl,
+  isInstagramUrl,
+  describeInstagramPage,
+} = require('../services/urlExtractor');
 
 const router = express.Router();
 
@@ -41,7 +46,13 @@ router.post('/url', async (req, res) => {
         const embedUrl = instagramEmbedUrl(url);
         if (!embedUrl) throw new Error('Not a post link');
         const page = await extractFromUrl(embedUrl);
-        recipe = await extractRecipe(`Instagram post: ${url}\n\n${page.text}`);
+        if (!page.instagramCaption) {
+          console.log(`Instagram embed page had no caption: ${describeInstagramPage(page.html)}`);
+        }
+        const content = page.instagramCaption
+          ? `[Instagram caption]\n${page.instagramCaption}`
+          : page.text;
+        recipe = await extractRecipe(`Instagram post: ${url}\n\n${content}`);
         // Instagram image links expire, so don't offer them as a cover photo.
         imageCandidates = [];
       } catch (err) {
