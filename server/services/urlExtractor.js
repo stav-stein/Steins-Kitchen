@@ -295,4 +295,33 @@ async function extractTextFromUrl(url) {
   return text;
 }
 
-module.exports = { extractFromUrl, extractTextFromUrl };
+const INSTAGRAM_POST_PATH = /^\/(?:[\w.]+\/)?(?:p|reel|reels|tv)\/([\w-]+)/i;
+
+/**
+ * For an Instagram post or reel link, the public "embed" page that sometimes includes
+ * the full caption without a login. Returns null for any other link.
+ */
+function instagramEmbedUrl(url) {
+  let u;
+  try {
+    u = new URL(url);
+  } catch {
+    return null;
+  }
+  const host = u.hostname.toLowerCase().replace(/^www\./, '').replace(/^m\./, '');
+  if (host !== 'instagram.com' && host !== 'instagr.am') return null;
+  const match = INSTAGRAM_POST_PATH.exec(u.pathname);
+  if (!match) return null;
+  return `https://www.instagram.com/p/${match[1]}/embed/captioned/`;
+}
+
+function isInstagramUrl(url) {
+  try {
+    const host = new URL(url).hostname.toLowerCase();
+    return host === 'instagr.am' || host === 'instagram.com' || host.endsWith('.instagram.com');
+  } catch {
+    return false;
+  }
+}
+
+module.exports = { extractFromUrl, extractTextFromUrl, instagramEmbedUrl, isInstagramUrl };

@@ -1,7 +1,7 @@
 import { useState, useRef, useEffect } from 'react';
 import { useNavigate, useSearchParams } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
-import { api } from '../api/client';
+import { api, ApiError } from '../api/client';
 import { useRecipeStore } from '../store/useRecipeStore';
 import type { RecipeExtraction, RecipeSource } from '../types/recipe';
 import { EMPTY_EXTRACTION } from '../types/recipe';
@@ -101,7 +101,11 @@ export function AddRecipe() {
   const [urlNotice, setUrlNotice] = useState('');
   const [extracting, setExtracting] = useState(false);
   /** Set when a single-link import fails, so we can offer screenshot / paste-text fallbacks. */
-  const [urlFailure, setUrlFailure] = useState<{ url: string; message: string } | null>(null);
+  const [urlFailure, setUrlFailure] = useState<{ url: string; message: string; instagram: boolean } | null>(
+    null
+  );
+  /** Link to save with a screenshot import (e.g. the Instagram post the screenshot came from). */
+  const [screenshotSourceUrl, setScreenshotSourceUrl] = useState('');
 
   const [pasteText, setPasteText] = useState('');
   const [pasteSourceUrl, setPasteSourceUrl] = useState('');
@@ -262,7 +266,11 @@ export function AddRecipe() {
       setStage('preview');
       setUrlNotice('');
     } catch (err) {
-      setUrlFailure({ url, message: (err as Error).message });
+      setUrlFailure({
+        url,
+        message: (err as Error).message,
+        instagram: err instanceof ApiError && err.code === 'instagram_blocked',
+      });
     } finally {
       setExtracting(false);
     }
@@ -275,7 +283,8 @@ export function AddRecipe() {
     setTab('text');
   };
 
-  const switchToScreenshot = () => {
+  const switchToScreenshot = (url: string) => {
+    setScreenshotSourceUrl(url);
     setUrlFailure(null);
     setTab('image');
   };
@@ -367,6 +376,7 @@ export function AddRecipe() {
       setProcessingImage(true);
       try {
         const recipe = await api.extract.fromImage(groupsToRun[0].images.map((i) => i.file));
+        if (screenshotSourceUrl && !recipe.sourceUrl) recipe.sourceUrl = screenshotSourceUrl;
         setExtracted(recipe);
         setSource('image');
         setPreviewFromText(false);
@@ -431,6 +441,7 @@ export function AddRecipe() {
 
   const resetImageFlow = () => {
     setBatchResults(null);
+    setScreenshotSourceUrl('');
     imageGroups.forEach((g) => g.images.forEach((i) => URL.revokeObjectURL(i.preview)));
     setImageGroups([{ id: makeId('grp'), images: [] }]);
     setImageError('');
@@ -622,15 +633,29 @@ export function AddRecipe() {
               <div className="flex gap-2 text-sm">
                 <Icon name="error" size={20} className="mt-0.5 shrink-0 text-error" />
                 <div className="min-w-0 space-y-1">
-                  <p className="font-bold text-on-background">{t('add.urlFailedTitle')}</p>
-                  <p className="text-on-surface-variant break-words">{urlFailure.message}</p>
+                  <p className="font-bold text-on-background">
+                    {urlFailure.instagram ? t('add.instagramTitle') : t('add.urlFailedTitle')}
+                  </p>
+                  <p className="text-on-surface-variant break-words">
+                    {urlFailure.instagram ? t('add.instagramMessage') : urlFailure.message}
+                  </p>
                 </div>
               </div>
-              <p className="text-xs text-on-surface-variant">{t('add.urlFailedHint')}</p>
-              <div className="grid grid-cols-1 gap-2 sm:grid-cols-3">
+              {urlFailure.instagram ? (
+                <ol className="list-decimal space-y-1 ps-5 text-xs text-on-surface-variant">
+                  <li>{t('add.instagramStep1')}</li>
+                  <li>{t('add.instagramStep2')}</li>
+                  <li>{t('add.instagramStep3')}</li>
+                </ol>
+              ) : (
+                <p className="text-xs text-on-surface-variant">{t('add.urlFailedHint')}</p>
+              )}
+              <div
+                className={`grid grid-cols-1 gap-2 ${urlFailure.instagram ? 'sm:grid-cols-2' : 'sm:grid-cols-3'}`}
+              >
                 <button
                   type="button"
-                  onClick={switchToScreenshot}
+                  onClick={() => switchToScreenshot(urlFailure.url)}
                   className="flex items-center justify-center gap-2 rounded-full bg-primary py-3 px-4 text-on-primary
                     font-label font-bold uppercase tracking-wider text-xs transition-all hover:opacity-90"
                 >
@@ -646,6 +671,7 @@ export function AddRecipe() {
                   <Icon name="content_paste" size={16} />
                   {t('add.urlFailedPaste')}
                 </button>
+                {!urlFailure.instagram && (
                 <button
                   type="button"
                   onClick={() => void extractSingleUrl(urlFailure.url)}
@@ -655,6 +681,7 @@ export function AddRecipe() {
                   <Icon name="refresh" size={16} />
                   {t('add.urlFailedRetry')}
                 </button>
+                )}
               </div>
             </div>
           )}

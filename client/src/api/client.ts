@@ -2,11 +2,20 @@ import type { Recipe, RecipeExtraction, RecipeSource } from '../types/recipe';
 
 const BASE = '/api';
 
+/** An error from the API, with an optional machine-readable code (e.g. "instagram_blocked"). */
+export class ApiError extends Error {
+  code?: string;
+  constructor(message: string, code?: string) {
+    super(message);
+    this.code = code;
+  }
+}
+
 async function req<T>(path: string, options?: RequestInit): Promise<T> {
   const res = await fetch(`${BASE}${path}`, options);
   if (!res.ok) {
-    const err = await res.json().catch(() => ({ error: 'Request failed' }));
-    throw new Error(err.error || `Request failed (${res.status})`);
+    const body = await res.json().catch(() => ({ error: 'Request failed' }));
+    throw new ApiError(body.error || `Request failed (${res.status})`, body.code);
   }
   return res.json();
 }

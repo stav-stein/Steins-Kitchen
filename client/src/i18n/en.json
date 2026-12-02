@@ -96,7 +96,12 @@
     "urlFailedHint": "Some sites block apps from reading them. You can still save this recipe:",
     "urlFailedScreenshot": "Use screenshot",
     "urlFailedPaste": "Paste text",
-    "urlFailedRetry": "Try again"
+    "urlFailedRetry": "Try again",
+    "instagramTitle": "Instagram doesn't let apps read posts",
+    "instagramMessage": "A screenshot of the caption works instead. The Instagram link will be saved with the recipe.",
+    "instagramStep1": "In Instagram, open the post and tap “more” to show the whole caption.",
+    "instagramStep2": "Take a screenshot (two if the recipe is long).",
+    "instagramStep3": "Tap Use screenshot below and add them."
   },
   "form": {
     "title": "Recipe Title",
