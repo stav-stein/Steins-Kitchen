@@ -42,6 +42,19 @@ if (fs.existsSync(clientIndex)) {
   });
 }
 
+// Free Supabase projects pause after about a week without activity. Touch the
+// database once a day so the project stays awake while the server is running.
+const HEARTBEAT_MS = 24 * 60 * 60 * 1000;
+function startHeartbeat(s) {
+  const beat = () =>
+    s
+      .ping()
+      .then(() => console.log('[heartbeat] Supabase OK'))
+      .catch((err) => console.error('[heartbeat] Supabase check failed:', err.message));
+  beat();
+  setInterval(beat, HEARTBEAT_MS).unref();
+}
+
 const host = process.env.HOST || '0.0.0.0';
 const server = app.listen(PORT, host, () => {
   console.log(`🍳 Stein's Kitchen server running on http://${host}:${PORT}`);
@@ -56,6 +69,7 @@ const server = app.listen(PORT, host, () => {
     migrateOnStartup({ client: createSupabaseClient(supabaseConfig()) }).catch((err) =>
       console.error('[migration] Failed:', err.message)
     );
+    startHeartbeat(store);
   }
   if (!(process.env.ANTHROPIC_API_KEY || '').trim()) {
     console.warn('⚠️  ANTHROPIC_API_KEY is empty — URL/image recipe extraction will fail.');
