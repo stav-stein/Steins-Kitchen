@@ -285,9 +285,12 @@ async function extractFromUrl(url) {
   const imageCandidates = collectRecipeImageCandidates(jsonLdRecipe, $, url);
   const imageUrl = imageCandidates[0] || pickContentImage($, url) || null;
 
+  // Read Instagram data before buildTextFromPage strips the scripts out of $.
+  const instagramCaption = isInstagramUrl(url) ? instagramCaptionFromHtml(html, $) : null;
+
   const text = buildTextFromPage($, jsonLdRecipe);
 
-  return { text, imageUrl, imageCandidates };
+  return { text, imageUrl, imageCandidates, instagramCaption, html };
 }
 
 async function extractTextFromUrl(url) {
@@ -315,6 +318,61 @@ function instagramEmbedUrl(url) {
   return `https://www.instagram.com/p/${match[1]}/embed/captioned/`;
 }
 
+// Undo one level of JSON string escaping (Instagram nests JSON inside JSON strings).
+function unescapeOnce(str) {
+  return str.replace(/\\(["\\/])/g, '$1');
+}
+
+const CAPTION_PATTERNS = [
+  // GraphQL shape: "edge_media_to_caption":{"edges":[{"node":{"text":"..."}}]}
+  /"edge_media_to_caption"\s*:\s*\{\s*"edges"\s*:\s*\[\s*\{\s*"node"\s*:\s*\{[^{}]*?"text"\s*:\s*("(?:[^"\\]|\\.)*")/,
+  // API shape: "caption":{..."text":"..."}
+  /"caption"\s*:\s*\{[^{}]*?"text"\s*:\s*("(?:[^"\\]|\\.)*")/,
+  // Plain string: "caption":"..."
+  /"caption"\s*:\s*("(?:[^"\\]|\\.){20,}")/,
+];
+
+/**
+ * Find a post's caption in an Instagram page: the rendered caption block, or the JSON
+ * data the page's scripts carry (sometimes escaped once or twice inside other strings).
+ */
+function instagramCaptionFromHtml(html, $) {
+  if ($) {
+    const block = $('.Caption').first().clone();
+    block.find('.CaptionUsername, .CaptionComments').remove();
+    const rendered = block.text().replace(/\s+\n/g, '\n').trim();
+    if (rendered.length > 20) return rendered;
+  }
+  let variant = String(html || '');
+  for (let level = 0; level < 3; level += 1) {
+    for (const pattern of CAPTION_PATTERNS) {
+      const match = pattern.exec(variant);
+      if (!match) continue;
+      try {
+        const text = JSON.parse(match[1]).trim();
+        if (text.length > 20) return text;
+      } catch {
+        // not valid at this escaping level; try the next
+      }
+    }
+    variant = unescapeOnce(variant);
+  }
+  return null;
+}
+
+/** A short, safe summary of an Instagram page for the logs when no caption is found. */
+function describeInstagramPage(html) {
+  const h = String(html || '');
+  const title = (/<title[^>]*>([^<]*)<\/title>/i.exec(h) || [])[1] || '';
+  return [
+    `${h.length} chars`,
+    `title="${title.trim().slice(0, 60)}"`,
+    `Caption block: ${/class="Caption"/.test(h) ? 'yes' : 'no'}`,
+    `caption data: ${/edge_media_to_caption|\\?"caption\\?"/.test(h) ? 'yes' : 'no'}`,
+    `login wall: ${/loginForm|\/accounts\/login/i.test(h) ? 'yes' : 'no'}`,
+  ].join(', ');
+}
+
 function isInstagramUrl(url) {
   try {
     const host = new URL(url).hostname.toLowerCase();
@@ -324,4 +382,11 @@ function isInstagramUrl(url) {
   }
 }
 
-module.exports = { extractFromUrl, extractTextFromUrl, instagramEmbedUrl, isInstagramUrl };
+module.exports = {
+  extractFromUrl,
+  extractTextFromUrl,
+  instagramEmbedUrl,
+  isInstagramUrl,
+  instagramCaptionFromHtml,
+  describeInstagramPage,
+};
