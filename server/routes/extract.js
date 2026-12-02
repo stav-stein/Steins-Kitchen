@@ -2,7 +2,7 @@ const express = require('express');
 const multer = require('multer');
 const { extractRecipe } = require('../services/claudeClient');
 const { getStore } = require('../services/store');
-const { extractFromUrl } = require('../services/urlExtractor');
+const { extractFromUrl, instagramEmbedUrl, isInstagramUrl } = require('../services/urlExtractor');
 
 const router = express.Router();
 
@@ -31,8 +31,31 @@ router.post('/url', async (req, res) => {
     }
 
     console.log(`Extracting from URL: ${url}`);
-    const { text, imageUrl, imageCandidates } = await extractFromUrl(url);
-    const recipe = await extractRecipe(`Source URL: ${url}\n\n${text}`);
+    let recipe;
+    let imageUrl;
+    let imageCandidates;
+    if (isInstagramUrl(url)) {
+      // Instagram shows a login page to servers. The embed page sometimes still has the
+      // caption; if not, tell the app so it can suggest a screenshot instead.
+      try {
+        const embedUrl = instagramEmbedUrl(url);
+        if (!embedUrl) throw new Error('Not a post link');
+        const page = await extractFromUrl(embedUrl);
+        recipe = await extractRecipe(`Instagram post: ${url}\n\n${page.text}`);
+        // Instagram image links expire, so don't offer them as a cover photo.
+        imageCandidates = [];
+      } catch (err) {
+        console.log(`Instagram read failed: ${err.message}`);
+        return res.status(422).json({
+          code: 'instagram_blocked',
+          error: "Instagram doesn't let apps read posts. A screenshot of the caption works instead.",
+        });
+      }
+    } else {
+      const page = await extractFromUrl(url);
+      recipe = await extractRecipe(`Source URL: ${url}\n\n${page.text}`);
+      ({ imageUrl, imageCandidates } = page);
+    }
     recipe.sourceUrl = url;
     const scraped = imageUrl && String(imageUrl).trim();
     const fromModel = recipe.imageUrl && String(recipe.imageUrl).trim();
