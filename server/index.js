@@ -50,6 +50,13 @@ const server = app.listen(PORT, host, () => {
       ? '   Storage: Supabase'
       : '   Storage: local disk (server/data). Set SUPABASE_URL and SUPABASE_SECRET_KEY to use Supabase.'
   );
+  if (store.kind === 'supabase') {
+    const { migrateOnStartup } = require('./scripts/migrate-to-supabase');
+    const { createSupabaseClient, supabaseConfig } = require('./services/store');
+    migrateOnStartup({ client: createSupabaseClient(supabaseConfig()) }).catch((err) =>
+      console.error('[migration] Failed:', err.message)
+    );
+  }
   if (!(process.env.ANTHROPIC_API_KEY || '').trim()) {
     console.warn('⚠️  ANTHROPIC_API_KEY is empty — URL/image recipe extraction will fail.');
   } else {

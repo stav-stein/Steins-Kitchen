@@ -101,7 +101,24 @@ async function migrate({ client, dataFile = DATA_FILE, uploadsDir = UPLOADS_DIR,
   return summary;
 }
 
-module.exports = { migrate };
+// Run once automatically when the server starts on Supabase and the old recipes file
+// is still on disk. After a fully successful copy the file is renamed (not deleted), so
+// this never runs again and recipes deleted later are not brought back.
+async function migrateOnStartup({ client, dataFile = DATA_FILE, uploadsDir = UPLOADS_DIR, log = console.log } = {}) {
+  if (!fs.existsSync(dataFile)) return null;
+  log('Found recipes saved on disk; copying them to Supabase...');
+  const summary = await migrate({ client, dataFile, uploadsDir, log: (m) => log(`[migration] ${m}`) });
+  if (summary.failed === 0) {
+    const archived = `${dataFile}.migrated-${new Date().toISOString().slice(0, 10)}`;
+    fs.renameSync(dataFile, archived);
+    log(`[migration] Done. Kept the old file as ${path.basename(archived)}.`);
+  } else {
+    log('[migration] Some recipes failed; will retry on the next start.');
+  }
+  return summary;
+}
+
+module.exports = { migrate, migrateOnStartup };
 
 if (require.main === module) {
   const config = supabaseConfig();
