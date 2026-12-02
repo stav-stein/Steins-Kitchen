@@ -1,14 +1,10 @@
 const express = require('express');
 const multer = require('multer');
-const path = require('path');
-const fs = require('fs');
 const { extractRecipe } = require('../services/claudeClient');
+const { getStore } = require('../services/store');
 const { extractFromUrl } = require('../services/urlExtractor');
 
 const router = express.Router();
-
-const uploadsDir = path.join(__dirname, '../data/uploads');
-if (!fs.existsSync(uploadsDir)) fs.mkdirSync(uploadsDir, { recursive: true });
 
 const MAX_IMAGE_FILES = 15;
 
@@ -115,11 +111,10 @@ router.post(
       const recipe = await extractRecipe(null, imagePayload);
 
       const first = files[0];
-      const ext = path.extname(first.originalname || '') || '.jpg';
-      const safeExt = ext.match(/^\.\w{1,8}$/i) ? ext : '.jpg';
-      const filename = `${Date.now()}-screenshot${safeExt}`;
-      fs.writeFileSync(path.join(uploadsDir, filename), first.buffer);
-      recipe.imageUrl = `/uploads/${filename}`;
+      recipe.imageUrl = await getStore().saveImage(first.buffer, {
+        originalName: first.originalname,
+        mimeType: first.mimetype,
+      });
 
       res.json(recipe);
     } catch (err) {

@@ -1,70 +1,77 @@
 const express = require('express');
-const fs = require('fs');
-const path = require('path');
-const { v4: uuidv4 } = require('uuid');
+const { getStore, newRecipeId } = require('../services/store');
 
 const router = express.Router();
-const DATA_FILE = path.join(__dirname, '../data/recipes.json');
 
-function readRecipes() {
-  if (!fs.existsSync(DATA_FILE)) return [];
-  try { return JSON.parse(fs.readFileSync(DATA_FILE, 'utf8')); }
-  catch { return []; }
-}
-
-function writeRecipes(recipes) {
-  fs.writeFileSync(DATA_FILE, JSON.stringify(recipes, null, 2));
-}
+// Wrap async handlers so storage errors become a JSON 500 instead of a hung request.
+const handle = (fn) => async (req, res) => {
+  try {
+    await fn(req, res);
+  } catch (err) {
+    console.error(`${req.method} ${req.originalUrl} failed:`, err.message);
+    res.status(500).json({ error: err.message || 'Something went wrong' });
+  }
+};
 
 // GET /api/recipes
-router.get('/', (req, res) => {
-  res.json(readRecipes());
-});
+router.get(
+  '/',
+  handle(async (req, res) => {
+    res.json(await getStore().listRecipes());
+  })
+);
 
 // GET /api/recipes/:id
-router.get('/:id', (req, res) => {
-  const recipe = readRecipes().find(r => r.id === req.params.id);
-  if (!recipe) return res.status(404).json({ error: 'Recipe not found' });
-  res.json(recipe);
-});
+router.get(
+  '/:id',
+  handle(async (req, res) => {
+    const recipe = await getStore().getRecipe(req.params.id);
+    if (!recipe) return res.status(404).json({ error: 'Recipe not found' });
+    res.json(recipe);
+  })
+);
 
 // POST /api/recipes
-router.post('/', (req, res) => {
-  const recipes = readRecipes();
-  const now = new Date().toISOString();
-  const { imageCandidates: _drop, ...body } = req.body || {};
-  const recipe = {
-    ...body,
-    id: uuidv4(),
-    isFavorite: false,
-    rating: null,
-    lastCooked: null,
-    createdAt: now,
-    updatedAt: now,
-  };
-  recipes.unshift(recipe);
-  writeRecipes(recipes);
-  res.status(201).json(recipe);
-});
+router.post(
+  '/',
+  handle(async (req, res) => {
+    const now = new Date().toISOString();
+    const { imageCandidates: _drop, id: _id, ...body } = req.body || {};
+    const recipe = {
+      ...body,
+      id: newRecipeId(),
+      isFavorite: false,
+      rating: null,
+      lastCooked: null,
+      createdAt: now,
+      updatedAt: now,
+    };
+    res.status(201).json(await getStore().createRecipe(recipe));
+  })
+);
 
 // PUT /api/recipes/:id
-router.put('/:id', (req, res) => {
-  const recipes = readRecipes();
-  const idx = recipes.findIndex(r => r.id === req.params.id);
-  if (idx === -1) return res.status(404).json({ error: 'Recipe not found' });
-  const { imageCandidates: _ic, ...patch } = req.body || {};
-  recipes[idx] = { ...recipes[idx], ...patch, updatedAt: new Date().toISOString() };
-  writeRecipes(recipes);
-  res.json(recipes[idx]);
-});
+router.put(
+  '/:id',
+  handle(async (req, res) => {
+    const { imageCandidates: _ic, id: _id, createdAt: _c, ...patch } = req.body || {};
+    const updated = await getStore().updateRecipe(req.params.id, {
+      ...patch,
+      updatedAt: new Date().toISOString(),
+    });
+    if (!updated) return res.status(404).json({ error: 'Recipe not found' });
+    res.json(updated);
+  })
+);
 
 // DELETE /api/recipes/:id
-router.delete('/:id', (req, res) => {
-  const recipes = readRecipes();
-  const filtered = recipes.filter(r => r.id !== req.params.id);
-  if (filtered.length === recipes.length) return res.status(404).json({ error: 'Recipe not found' });
-  writeRecipes(filtered);
-  res.json({ ok: true });
-});
+router.delete(
+  '/:id',
+  handle(async (req, res) => {
+    const deleted = await getStore().deleteRecipe(req.params.id);
+    if (!deleted) return res.status(404).json({ error: 'Recipe not found' });
+    res.json({ ok: true });
+  })
+);
 
 module.exports = router;
