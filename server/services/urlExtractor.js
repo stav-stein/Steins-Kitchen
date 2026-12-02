@@ -25,36 +25,67 @@ function resolveToAbsolute(href, baseUrl) {
   }
 }
 
+function isRecipeType(t) {
+  const types = Array.isArray(t) ? t : [t];
+  return types.some((x) => typeof x === 'string' && /(^|[:/])Recipe$/i.test(x.trim()));
+}
+
+// Search a parsed JSON-LD value (objects, arrays, @graph, mainEntity...) for a Recipe node.
+function findRecipeNode(node, depth = 0) {
+  if (!node || typeof node !== 'object' || depth > 6) return null;
+  if (Array.isArray(node)) {
+    for (const n of node) {
+      const r = findRecipeNode(n, depth + 1);
+      if (r) return r;
+    }
+    return null;
+  }
+  if (isRecipeType(node['@type'])) return node;
+  for (const key of ['@graph', 'mainEntity', 'mainEntityOfPage', 'itemListElement', 'item']) {
+    const r = findRecipeNode(node[key], depth + 1);
+    if (r) return r;
+  }
+  return null;
+}
+
 function findJsonLdRecipe($) {
   let jsonLdRecipe = null;
   $('script[type="application/ld+json"]').each((_, el) => {
     if (jsonLdRecipe) return false;
     try {
-      const raw = $(el).html();
-      if (!raw || !raw.trim()) return;
-      const data = JSON.parse(raw);
-      const items = Array.isArray(data) ? data : [data];
-      for (const item of items) {
-        if (item['@type'] === 'Recipe' || (Array.isArray(item['@type']) && item['@type'].includes('Recipe'))) {
-          jsonLdRecipe = item;
-          return false;
-        }
-        if (item['@graph']) {
-          const r = item['@graph'].find(
-            (n) => n['@type'] === 'Recipe' || (Array.isArray(n['@type']) && n['@type'].includes('Recipe'))
-          );
-          if (r) {
-            jsonLdRecipe = r;
-            return false;
-          }
-        }
-      }
+      const raw = $(el).contents().text();
+      if (!raw || !raw.trim()) return undefined;
+      // Some sites leave raw newlines/tabs inside strings, which JSON.parse rejects.
+      const data = JSON.parse(raw.replace(/[\u0000-\u001f]+/g, ' '));
+      jsonLdRecipe = findRecipeNode(data);
+      if (jsonLdRecipe) return false;
     } catch {
       // Ignore malformed JSON-LD
     }
     return undefined;
   });
   return jsonLdRecipe;
+}
+
+// Keep only the fields that describe the recipe; reviews, ratings, videos etc. can be
+// huge and used to push the instructions past the length limit.
+const JSON_LD_RECIPE_FIELDS = [
+  'name', 'headline', 'description', 'recipeYield', 'yield', 'prepTime', 'cookTime', 'totalTime',
+  'recipeCategory', 'recipeCuisine', 'keywords', 'suitableForDiet', 'recipeIngredient',
+  'ingredients', 'recipeInstructions', 'inLanguage', 'tool', 'supply',
+];
+
+function slimJsonLdRecipe(recipe) {
+  const out = {};
+  for (const key of JSON_LD_RECIPE_FIELDS) {
+    if (recipe[key] != null && recipe[key] !== '') out[key] = recipe[key];
+  }
+  return out;
+}
+
+function hasUsableJsonLd(recipe) {
+  const ingredients = recipe.recipeIngredient || recipe.ingredients;
+  return Array.isArray(ingredients) && ingredients.length > 0 && recipe.recipeInstructions != null;
 }
 
 function pickContentImage($, pageUrl) {
@@ -119,29 +150,83 @@ function collectRecipeImageCandidates(jsonLdRecipe, $, pageUrl) {
   return list.slice(0, MAX_PAGE_IMAGE_CANDIDATES);
 }
 
+const BLOCK_TAGS =
+  'p, div, li, ul, ol, br, h1, h2, h3, h4, h5, h6, tr, td, th, section, article, blockquote, figcaption, dt, dd';
+
+// cheerio's .text() glues adjacent elements together ("1 cup flour2 eggs"), so put a
+// newline after every block element before reading the text.
+function textWithLineBreaks($, el) {
+  const clone = $(el).clone();
+  clone.find(BLOCK_TAGS).each((_, node) => {
+    $(node).append('\n');
+  });
+  return clone
+    .text()
+    .replace(/[ \t ]+/g, ' ')
+    .replace(/ *\n */g, '\n')
+    .replace(/\n{3,}/g, '\n\n')
+    .trim();
+}
+
+const MAX_PAGE_TEXT_CHARS = 120000;
+
 function buildTextFromPage($, jsonLdRecipe) {
+  const parts = [];
+
+  const title =
+    $('meta[property="og:title"]').attr('content') || $('title').first().text() || '';
+  const description =
+    $('meta[property="og:description"]').attr('content') ||
+    $('meta[name="description"]').attr('content') ||
+    '';
+  if (title.trim()) parts.push(`[Page title]\n${title.trim()}`);
+  // Social posts (Instagram, Facebook, TikTok) often only expose the caption here.
+  if (description.trim()) parts.push(`[Page description]\n${description.trim()}`);
+
   if (jsonLdRecipe) {
-    return `[JSON-LD Recipe Data]\n${JSON.stringify(jsonLdRecipe, null, 2)}`;
+    parts.push(`[JSON-LD Recipe Data]\n${JSON.stringify(slimJsonLdRecipe(jsonLdRecipe), null, 1)}`);
   }
 
   $(
-    'script, style, nav, footer, header, aside, .ad, .advertisement, .sidebar, ' +
-    '.comments, #comments, .social-share, .newsletter, .popup, .cookie-notice, ' +
-    '.related-posts, .author-bio, [aria-label="advertisement"]'
+    'script, style, noscript, iframe, svg, nav, footer, aside, form, .ad, .ads, .advertisement, .sidebar, ' +
+      '.comments, #comments, .comment-list, .social-share, .newsletter, .popup, .cookie-notice, ' +
+      '.related-posts, .author-bio, [aria-label="advertisement"]'
   ).remove();
 
   let content = '';
   for (const selector of CONTENT_SELECTORS) {
     const el = $(selector).first();
-    if (el.length && el.text().trim().length > 300) {
-      content = el.text();
+    if (!el.length) continue;
+    const text = textWithLineBreaks($, el);
+    if (text.length > 300) {
+      content = text;
       break;
     }
   }
+  if (!content) content = textWithLineBreaks($, $('body'));
 
-  if (!content) content = $('body').text();
+  // With good JSON-LD the page text only fills gaps, so a shorter slice is enough.
+  const limit = jsonLdRecipe && hasUsableJsonLd(jsonLdRecipe) ? 20000 : MAX_PAGE_TEXT_CHARS;
+  if (content) parts.push(`[Page text]\n${content.slice(0, limit)}`);
 
-  return content.replace(/\s+/g, ' ').trim();
+  return parts.join('\n\n');
+}
+
+// Decode using the page's declared charset (some Hebrew sites still use windows-1255).
+async function readHtml(response) {
+  const buf = Buffer.from(await response.arrayBuffer());
+  const fromHeader = /charset=([^;]+)/i.exec(response.headers.get('content-type') || '');
+  const head = buf.subarray(0, 4096).toString('latin1');
+  const fromMeta = /<meta[^>]+charset=["']?([\w-]+)/i.exec(head);
+  const charset = ((fromHeader && fromHeader[1]) || (fromMeta && fromMeta[1]) || 'utf-8')
+    .trim()
+    .replace(/["']/g, '')
+    .toLowerCase();
+  try {
+    return new TextDecoder(charset).decode(buf);
+  } catch {
+    return new TextDecoder('utf-8').decode(buf);
+  }
 }
 
 const FETCH_TIMEOUT_MS = 20000;
@@ -152,9 +237,9 @@ async function extractFromUrl(url) {
     response = await fetch(url, {
       headers: {
         'User-Agent':
-          'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36',
+          'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36',
         Accept: 'text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8',
-        'Accept-Language': 'en-US,en;q=0.9',
+        'Accept-Language': 'he-IL,he;q=0.9,en-US;q=0.8,en;q=0.7',
       },
       redirect: 'follow',
       signal: AbortSignal.timeout(FETCH_TIMEOUT_MS),
@@ -176,7 +261,7 @@ async function extractFromUrl(url) {
     );
   }
 
-  if (response.status === 402 || response.status === 403) {
+  if ([401, 402, 403, 429, 503].includes(response.status)) {
     throw new Error(
       'That site blocked automated loading (common on some food sites and social links). Try another recipe URL, or use “From image” after opening the recipe in your browser.'
     );
@@ -186,7 +271,14 @@ async function extractFromUrl(url) {
     throw new Error(`Failed to fetch URL (HTTP ${response.status})`);
   }
 
-  const html = await response.text();
+  const contentType = (response.headers.get('content-type') || '').toLowerCase();
+  if (contentType && !contentType.includes('html') && !contentType.includes('xml')) {
+    throw new Error(
+      'That link is not a web page (it may be a PDF or an image). Save it and use “From image” instead.'
+    );
+  }
+
+  const html = await readHtml(response);
   const $ = cheerio.load(html);
 
   const jsonLdRecipe = findJsonLdRecipe($);

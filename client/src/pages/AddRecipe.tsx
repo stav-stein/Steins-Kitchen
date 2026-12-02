@@ -9,7 +9,7 @@ import { RecipeForm } from '../components/RecipeForm';
 import { Spinner } from '../components/ui/Spinner';
 import { Icon } from '../components/ui/Icon';
 
-type Tab = 'url' | 'image' | 'manual';
+type Tab = 'url' | 'image' | 'text' | 'manual';
 type Stage = 'input' | 'preview';
 
 const MAX_EXTRACT_IMAGES = 15;
@@ -26,6 +26,25 @@ type BatchResultItem = {
   subtitle?: string;
   error?: string;
 };
+
+const URL_IN_TEXT = /https?:\/\/[^\s<>"']+/i;
+
+/** Find the first http(s) link in shared text (Android often puts the link in `text`, not `url`). */
+function findSharedUrl(...values: (string | null)[]): string | null {
+  for (const v of values) {
+    const raw = v?.trim();
+    if (!raw) continue;
+    const match = raw.match(URL_IN_TEXT);
+    const candidate = match ? match[0].replace(/[).,!?]+$/, '') : raw;
+    try {
+      const u = new URL(candidate);
+      if (u.protocol === 'http:' || u.protocol === 'https:') return u.href;
+    } catch {
+      // not a link
+    }
+  }
+  return null;
+}
 
 function makeId(prefix: string) {
   return `${prefix}-${Math.random().toString(36).slice(2, 11)}`;
@@ -75,11 +94,20 @@ export function AddRecipe() {
   const [stage, setStage] = useState<Stage>('input');
   const [extracted, setExtracted] = useState<RecipeExtraction | null>(null);
   const [source, setSource] = useState<RecipeSource>('url');
+  const [previewFromText, setPreviewFromText] = useState(false);
 
   const [urlRows, setUrlRows] = useState<UrlRow[]>(() => [{ id: makeId('url'), value: '' }]);
   const [urlError, setUrlError] = useState('');
   const [urlNotice, setUrlNotice] = useState('');
   const [extracting, setExtracting] = useState(false);
+  /** Set when a single-link import fails, so we can offer screenshot / paste-text fallbacks. */
+  const [urlFailure, setUrlFailure] = useState<{ url: string; message: string } | null>(null);
+
+  const [pasteText, setPasteText] = useState('');
+  const [pasteSourceUrl, setPasteSourceUrl] = useState('');
+  const [textError, setTextError] = useState('');
+  const [extractingText, setExtractingText] = useState(false);
+  const handledShareRef = useRef(false);
 
   const [imageGroups, setImageGroups] = useState<ImageRecipeGroup[]>(() => [{ id: makeId('grp'), images: [] }]);
   const [imageError, setImageError] = useState('');
@@ -104,27 +132,39 @@ export function AddRecipe() {
     []
   );
 
+  // Links arrive here from the browser extension (?url=) and from the phone's share
+  // sheet (?url=&text=&title=, see public/manifest.webmanifest).
   useEffect(() => {
-    const raw = searchParams.get('url')?.trim();
-    if (!raw) return;
-    let normalized: string;
-    try {
-      normalized = new URL(raw).href;
-    } catch {
-      return;
-    }
-    setUrlRows((prev) => {
-      const next = prev.length ? [...prev] : [{ id: makeId('url'), value: '' }];
-      next[0] = { ...next[0], value: normalized };
-      return next;
-    });
-    setTab('url');
+    const urlParam = searchParams.get('url');
+    const textParam = searchParams.get('text');
+    const titleParam = searchParams.get('title');
+    if (!urlParam && !textParam && !titleParam) return;
+    if (handledShareRef.current) return;
+    handledShareRef.current = true;
+
     const next = new URLSearchParams(searchParams);
     next.delete('url');
+    next.delete('text');
+    next.delete('title');
     setSearchParams(next, { replace: true });
+
+    const shared = findSharedUrl(urlParam, textParam, titleParam);
+    if (shared) {
+      setUrlRows([{ id: makeId('url'), value: shared }]);
+      setTab('url');
+      // Shared straight from another app: start importing right away.
+      void extractSingleUrl(shared);
+      return;
+    }
+    const sharedText = [titleParam, textParam].filter((x) => x && x.trim()).join('\n\n');
+    if (sharedText) {
+      setPasteText(sharedText);
+      setTab('text');
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [searchParams, setSearchParams]);
 
-  const busy = batchRunning || extracting || processingImage;
+  const busy = batchRunning || extracting || processingImage || extractingText;
 
   const appendImagesToGroup = (groupId: string, fileList: FileList | File[]) => {
     setImageError('');
@@ -210,8 +250,60 @@ export function AddRecipe() {
     appendImagesToGroup(groupId, e.dataTransfer.files);
   };
 
+  async function extractSingleUrl(url: string) {
+    setUrlError('');
+    setUrlFailure(null);
+    setExtracting(true);
+    try {
+      const recipe = await api.extract.fromUrl(url);
+      setExtracted(recipe);
+      setSource('url');
+      setPreviewFromText(false);
+      setStage('preview');
+      setUrlNotice('');
+    } catch (err) {
+      setUrlFailure({ url, message: (err as Error).message });
+    } finally {
+      setExtracting(false);
+    }
+  }
+
+  const switchToPasteText = (url: string) => {
+    setPasteSourceUrl(url);
+    setTextError('');
+    setUrlFailure(null);
+    setTab('text');
+  };
+
+  const switchToScreenshot = () => {
+    setUrlFailure(null);
+    setTab('image');
+  };
+
+  const handleExtractText = async () => {
+    const text = pasteText.trim();
+    if (text.length < 20) {
+      setTextError(t('add.textTooShort'));
+      return;
+    }
+    setTextError('');
+    setExtractingText(true);
+    try {
+      const recipe = await api.extract.fromText(text, pasteSourceUrl.trim() || undefined);
+      setExtracted(recipe);
+      setSource(recipe.sourceUrl ? 'url' : 'manual');
+      setPreviewFromText(true);
+      setStage('preview');
+    } catch (err) {
+      setTextError(`${t('errors.extractFailed')} ${(err as Error).message}`);
+    } finally {
+      setExtractingText(false);
+    }
+  };
+
   const handleExtractUrls = async () => {
     setUrlError('');
+    setUrlFailure(null);
     setUrlNotice('');
     setBatchResults(null);
     const { urls, invalidNonEmpty, truncated } = collectUrlsFromRows(urlRows);
@@ -226,18 +318,7 @@ export function AddRecipe() {
     if (notices.length > 0) setUrlNotice(notices.join(' '));
 
     if (urls.length === 1) {
-      setExtracting(true);
-      try {
-        const recipe = await api.extract.fromUrl(urls[0]);
-        setExtracted(recipe);
-        setSource('url');
-        setStage('preview');
-        setUrlNotice('');
-      } catch (err) {
-        setUrlError(`${t('errors.extractFailed')} ${(err as Error).message}`);
-      } finally {
-        setExtracting(false);
-      }
+      await extractSingleUrl(urls[0]);
       return;
     }
 
@@ -288,6 +369,7 @@ export function AddRecipe() {
         const recipe = await api.extract.fromImage(groupsToRun[0].images.map((i) => i.file));
         setExtracted(recipe);
         setSource('image');
+        setPreviewFromText(false);
         setStage('preview');
         setImageNotice('');
       } catch (err) {
@@ -358,6 +440,7 @@ export function AddRecipe() {
   const tabs: { key: Tab; label: string; icon: string }[] = [
     { key: 'url', label: t('add.fromUrl'), icon: 'link' },
     { key: 'image', label: t('add.fromImage'), icon: 'photo_camera' },
+    { key: 'text', label: t('add.fromText'), icon: 'content_paste' },
     { key: 'manual', label: t('add.manual'), icon: 'edit_note' },
   ];
 
@@ -390,7 +473,11 @@ export function AddRecipe() {
           <div className="mb-6 flex items-center gap-3 rounded-xl bg-primary-fixed/30 p-4 lg:rounded-2xl">
             <Icon name="auto_awesome" className="shrink-0 text-primary" size={20} />
             <p className="text-sm text-on-surface-variant">
-              {source === 'image' ? t('add.previewHintScreenshot') : t('add.previewHintUrl')}
+              {previewFromText
+                ? t('add.previewHintText')
+                : source === 'image'
+                  ? t('add.previewHintScreenshot')
+                  : t('add.previewHintUrl')}
             </p>
           </div>
 
@@ -439,7 +526,9 @@ export function AddRecipe() {
               setImageNotice('');
               setTab(key);
               setUrlError('');
+              setUrlFailure(null);
               setImageError('');
+              setTextError('');
               setSaveError('');
             }}
             className={`flex-1 flex items-center justify-center gap-2 py-3 px-3 rounded-xl
@@ -475,6 +564,7 @@ export function AddRecipe() {
                       const v = e.target.value;
                       setUrlRows((prev) => prev.map((r) => (r.id === row.id ? { ...r, value: v } : r)));
                       setUrlError('');
+                      setUrlFailure(null);
                       setBatchResults(null);
                     }}
                     onKeyDown={(e) => {
@@ -523,6 +613,50 @@ export function AddRecipe() {
               <Icon name="error" size={16} />
               {urlError}
             </p>
+          )}
+          {urlFailure && !extracting && (
+            <div
+              className="rounded-xl border border-error/40 bg-error/5 p-4 space-y-3"
+              role="alert"
+            >
+              <div className="flex gap-2 text-sm">
+                <Icon name="error" size={20} className="mt-0.5 shrink-0 text-error" />
+                <div className="min-w-0 space-y-1">
+                  <p className="font-bold text-on-background">{t('add.urlFailedTitle')}</p>
+                  <p className="text-on-surface-variant break-words">{urlFailure.message}</p>
+                </div>
+              </div>
+              <p className="text-xs text-on-surface-variant">{t('add.urlFailedHint')}</p>
+              <div className="grid grid-cols-1 gap-2 sm:grid-cols-3">
+                <button
+                  type="button"
+                  onClick={switchToScreenshot}
+                  className="flex items-center justify-center gap-2 rounded-full bg-primary py-3 px-4 text-on-primary
+                    font-label font-bold uppercase tracking-wider text-xs transition-all hover:opacity-90"
+                >
+                  <Icon name="photo_camera" size={16} />
+                  {t('add.urlFailedScreenshot')}
+                </button>
+                <button
+                  type="button"
+                  onClick={() => switchToPasteText(urlFailure.url)}
+                  className="flex items-center justify-center gap-2 rounded-full bg-surface-container-high py-3 px-4
+                    text-on-surface font-label font-bold uppercase tracking-wider text-xs transition-all hover:opacity-90"
+                >
+                  <Icon name="content_paste" size={16} />
+                  {t('add.urlFailedPaste')}
+                </button>
+                <button
+                  type="button"
+                  onClick={() => void extractSingleUrl(urlFailure.url)}
+                  className="flex items-center justify-center gap-2 rounded-full bg-surface-container-high py-3 px-4
+                    text-on-surface font-label font-bold uppercase tracking-wider text-xs transition-all hover:opacity-90"
+                >
+                  <Icon name="refresh" size={16} />
+                  {t('add.urlFailedRetry')}
+                </button>
+              </div>
+            </div>
           )}
           {batchResults && tab === 'url' && !batchRunning && (
             <div className="rounded-xl border border-outline-variant bg-surface-container p-4 space-y-3">
@@ -831,6 +965,70 @@ export function AddRecipe() {
               <>
                 <Icon name={imageHasMultipleRecipes ? 'playlist_add' : 'document_scanner'} size={18} />
                 {imageHasMultipleRecipes ? t('add.bulkButton') : t('add.extractScreenshotRecipe')}
+              </>
+            )}
+          </button>
+        </div>
+      )}
+
+      {tab === 'text' && (
+        <div className="space-y-4 lg:mx-auto lg:max-w-2xl">
+          <p className="text-on-surface-variant text-sm">{t('add.textIntro')}</p>
+          <textarea
+            value={pasteText}
+            onChange={(e) => {
+              setPasteText(e.target.value);
+              setTextError('');
+            }}
+            placeholder={t('add.textPlaceholder')}
+            disabled={extractingText}
+            rows={8}
+            dir="auto"
+            className="w-full px-4 py-3 rounded-xl bg-surface-container border border-outline-variant
+              text-on-surface placeholder-on-surface-variant/50 focus:outline-none focus:ring-2
+              focus:ring-primary focus:border-transparent text-base md:text-sm font-body resize-y"
+          />
+          <div className="relative">
+            <Icon
+              name="link"
+              className="absolute start-3 top-1/2 -translate-y-1/2 text-on-surface-variant pointer-events-none"
+              size={20}
+            />
+            <input
+              type="url"
+              value={pasteSourceUrl}
+              onChange={(e) => setPasteSourceUrl(e.target.value)}
+              placeholder={t('add.textSourcePlaceholder')}
+              disabled={extractingText}
+              className="w-full ps-10 pe-3 py-3 rounded-xl bg-surface-container border border-outline-variant
+                text-on-surface placeholder-on-surface-variant/50 focus:outline-none focus:ring-2
+                focus:ring-primary focus:border-transparent text-base md:text-sm font-body"
+            />
+          </div>
+          {textError && (
+            <p className="text-error text-sm flex items-center gap-1.5" role="alert">
+              <Icon name="error" size={16} />
+              {textError}
+            </p>
+          )}
+          <button
+            type="button"
+            onClick={handleExtractText}
+            disabled={extractingText || !pasteText.trim()}
+            className="w-full py-4 rounded-full bg-primary text-on-primary font-label font-bold
+              uppercase tracking-widest text-sm transition-all hover:scale-[1.02] active:scale-[0.98]
+              disabled:opacity-60 disabled:cursor-not-allowed disabled:hover:scale-100
+              flex items-center justify-center gap-3"
+          >
+            {extractingText ? (
+              <>
+                <Spinner className="scale-75" />
+                {t('add.extracting')}
+              </>
+            ) : (
+              <>
+                <Icon name="auto_awesome" size={18} />
+                {t('add.textButton')}
               </>
             )}
           </button>

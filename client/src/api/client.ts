@@ -37,6 +37,12 @@ export const api = {
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ url }),
       }),
+    fromText: (text: string, sourceUrl?: string) =>
+      req<RecipeExtraction>('/extract/text', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ text, sourceUrl }),
+      }),
     fromImage: (files: File | File[]) => {
       const list = Array.isArray(files) ? files : [files];
       const form = new FormData();

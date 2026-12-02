@@ -50,6 +50,38 @@ router.post('/url', async (req, res) => {
   }
 });
 
+const MAX_PASTED_TEXT_CHARS = 100000;
+
+// POST /api/extract/text — recipe text pasted by the user (WhatsApp, email, notes, a blocked site)
+router.post('/text', async (req, res) => {
+  try {
+    const text = typeof req.body?.text === 'string' ? req.body.text.trim() : '';
+    if (text.length < 20) {
+      return res.status(400).json({ error: 'Paste the recipe text (at least a few lines).' });
+    }
+    if (text.length > MAX_PASTED_TEXT_CHARS) {
+      return res.status(400).json({ error: 'That text is too long. Paste just the recipe part.' });
+    }
+    let sourceUrl = '';
+    if (typeof req.body?.sourceUrl === 'string' && req.body.sourceUrl.trim()) {
+      try {
+        const u = new URL(req.body.sourceUrl.trim());
+        if (u.protocol === 'http:' || u.protocol === 'https:') sourceUrl = u.href;
+      } catch {
+        // ignore an invalid source link; the text is what matters
+      }
+    }
+
+    console.log(`Extracting from pasted text (${text.length} chars)`);
+    const recipe = await extractRecipe(sourceUrl ? `Source URL: ${sourceUrl}\n\n${text}` : text);
+    if (sourceUrl) recipe.sourceUrl = sourceUrl;
+    res.json(recipe);
+  } catch (err) {
+    console.error('Text extraction error:', err.message);
+    res.status(500).json({ error: err.message || 'Failed to extract recipe from text' });
+  }
+});
+
 // POST /api/extract/image — field name "images" (multiple) or legacy "image" (single)
 router.post(
   '/image',
