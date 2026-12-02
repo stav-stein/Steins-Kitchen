@@ -1,12 +1,12 @@
 # Client build
-FROM node:20-alpine AS client-build
+FROM node:22-alpine AS client-build
 WORKDIR /app
 COPY client/package.json client/package-lock.json ./client/
 COPY client ./client
 RUN npm ci --prefix client && npm run build --prefix client
 
 # Runtime: API + static SPA
-FROM node:20-alpine
+FROM node:22-alpine
 WORKDIR /app
 ENV NODE_ENV=production
 COPY server/package.json server/package-lock.json ./server/
