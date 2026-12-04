@@ -2,12 +2,8 @@ const express = require('express');
 const multer = require('multer');
 const { extractRecipe } = require('../services/claudeClient');
 const { getStore } = require('../services/store');
-const {
-  extractFromUrl,
-  instagramEmbedUrl,
-  isInstagramUrl,
-  describeInstagramPage,
-} = require('../services/urlExtractor');
+const { extractFromUrl, isInstagramUrl } = require('../services/urlExtractor');
+const { readInstagramPost, instagramPostText, linksInCaption } = require('../services/instagram');
 
 const router = express.Router();
 
@@ -40,28 +36,47 @@ router.post('/url', async (req, res) => {
     let imageUrl;
     let imageCandidates;
     if (isInstagramUrl(url)) {
-      // Instagram shows a login page to servers. The embed page sometimes still has the
-      // caption; if not, tell the app so it can suggest a screenshot instead.
+      let post;
       try {
-        const embedUrl = instagramEmbedUrl(url);
-        if (!embedUrl) throw new Error('Not a post link');
-        const page = await extractFromUrl(embedUrl);
-        if (!page.instagramCaption) {
-          console.log(`Instagram embed page had no caption: ${describeInstagramPage(page.html)}`);
-        }
-        const content = page.instagramCaption
-          ? `[Instagram caption]\n${page.instagramCaption}`
-          : page.text;
-        recipe = await extractRecipe(`Instagram post: ${url}\n\n${content}`);
-        // Instagram image links expire, so don't offer them as a cover photo.
-        imageCandidates = [];
+        post = await readInstagramPost(url);
       } catch (err) {
         console.log(`Instagram read failed: ${err.message}`);
         return res.status(422).json({
           code: 'instagram_blocked',
-          error: "Instagram doesn't let apps read posts. A screenshot of the caption works instead.",
+          error: "Couldn't open that Instagram post. A screenshot of the caption works instead.",
         });
       }
+      try {
+        recipe = await extractRecipe(instagramPostText(url, post));
+      } catch (err) {
+        // The caption may only point elsewhere ("full recipe on my site"): follow that link.
+        const links = linksInCaption([post.caption, ...post.comments].join('\n'));
+        if (links.length === 0) {
+          console.log(`Instagram post has no recipe (via ${post.via}): ${err.message}`);
+          return res.status(422).json({
+            code: 'instagram_no_recipe',
+            error:
+              "That post's caption doesn't include the recipe (it may only be spoken in the video). A screenshot of the recipe works instead.",
+          });
+        }
+        let lastError = err;
+        for (const link of links) {
+          try {
+            console.log(`Instagram caption had no recipe; trying its link: ${link}`);
+            const page = await extractFromUrl(link);
+            recipe = await extractRecipe(
+              `${instagramPostText(url, post)}\n\n[Linked recipe page: ${link}]\n${page.text}`
+            );
+            ({ imageUrl, imageCandidates } = page);
+            break;
+          } catch (linkErr) {
+            lastError = linkErr;
+          }
+        }
+        if (!recipe) throw lastError;
+      }
+      // Instagram image links expire, so don't offer them as a cover photo.
+      if (!imageCandidates) imageCandidates = [];
     } else {
       const page = await extractFromUrl(url);
       recipe = await extractRecipe(`Source URL: ${url}\n\n${page.text}`);
