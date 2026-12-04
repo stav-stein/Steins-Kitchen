@@ -71,6 +71,7 @@ const server = app.listen(PORT, host, () => {
     );
     startHeartbeat(store);
   }
+  require('./services/instagram').startYtDlpUpdates();
   if (!(process.env.ANTHROPIC_API_KEY || '').trim()) {
     console.warn('⚠️  ANTHROPIC_API_KEY is empty — URL/image recipe extraction will fail.');
   } else {

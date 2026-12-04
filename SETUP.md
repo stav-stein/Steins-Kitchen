@@ -53,6 +53,14 @@ the dashboard to resume it.
 
 ---
 
+## Instagram links
+
+Instagram shows servers a login page, so the server tries three ways to read a post:
+the public embed page, then [yt-dlp](https://github.com/yt-dlp/yt-dlp) (installed in
+the Docker image and updated daily), then Apify's Instagram scraper if `APIFY_TOKEN`
+is set. If the caption has no recipe but links to one, that page is read instead.
+Locally, install yt-dlp with `pip install "yt-dlp[default,curl-cffi]"`.
+
 ## Features
 
 ### Add a Recipe
