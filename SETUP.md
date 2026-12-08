@@ -53,6 +53,22 @@ the dashboard to resume it.
 
 ---
 
+## Hosting on Vercel (free)
+
+The app runs on Vercel's free Hobby plan; recipes and photos stay in Supabase.
+`vercel.json` holds the setup: the client is built to `client/dist`, every `/api/*`
+request goes to the Express app (`api/index.js`), Instagram posts are read by a small
+Python function (`api/ytdlp.py`, dependencies in `requirements.txt`), and a daily cron
+calls `/api/heartbeat` so the Supabase project doesn't pause.
+
+1. Sign in at [vercel.com](https://vercel.com) with GitHub and choose **Add New → Project**.
+2. Import the `Steins-Kitchen` repository. Leave the build settings as they are.
+3. Under **Environment Variables**, add `ANTHROPIC_API_KEY`, `SUPABASE_URL` and
+   `SUPABASE_SECRET_KEY` (and `APIFY_TOKEN` if you use it), then **Deploy**.
+
+Photos are shrunk in the browser before upload, because Vercel accepts about 4.5 MB per
+request. The Dockerfile still works for hosts that run a normal server.
+
 ## Instagram links
 
 Instagram shows servers a login page, so the server tries three ways to read a post:

@@ -1,0 +1,2 @@
+# Python dependencies for the Vercel function api/ytdlp.py (Instagram reader).
+yt-dlp[default,curl-cffi]

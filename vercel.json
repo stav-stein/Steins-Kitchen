@@ -1,0 +1,32 @@
+{
+  "$schema": "https://openapi.vercel.sh/vercel.json",
+  "framework": null,
+  "installCommand": "npm ci --prefix server --omit=dev && npm ci --prefix client",
+  "buildCommand": "npm run build --prefix client",
+  "outputDirectory": "client/dist",
+  "functions": {
+    "api/index.js": {
+      "maxDuration": 300
+    },
+    "api/ytdlp.py": {
+      "maxDuration": 60,
+      "excludeFiles": "{client/**,server/**,node_modules/**,supabase/**,browser-extension/**}"
+    }
+  },
+  "rewrites": [
+    {
+      "source": "/api/((?!ytdlp$).*)",
+      "destination": "/api"
+    },
+    {
+      "source": "/((?!api/).*)",
+      "destination": "/index.html"
+    }
+  ],
+  "crons": [
+    {
+      "path": "/api/heartbeat",
+      "schedule": "17 6 * * *"
+    }
+  ]
+}
