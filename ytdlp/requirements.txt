@@ -1,0 +1,3 @@
+# Instagram reader service (Vercel Python service, see vercel.json).
+flask
+yt-dlp[default,curl-cffi]

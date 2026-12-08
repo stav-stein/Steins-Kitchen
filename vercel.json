@@ -1,32 +1,27 @@
 {
   "$schema": "https://openapi.vercel.sh/vercel.json",
-  "framework": null,
-  "installCommand": "npm ci --prefix server --omit=dev && npm ci --prefix client",
-  "buildCommand": "npm run build --prefix client",
-  "outputDirectory": "client/dist",
-  "functions": {
-    "api/index.js": {
-      "maxDuration": 300
+  "services": {
+    "web": {
+      "root": "client",
+      "framework": "vite"
     },
-    "api/ytdlp.py": {
-      "maxDuration": 60,
-      "excludeFiles": "{client/**,server/**,node_modules/**,supabase/**,browser-extension/**}"
+    "api": {
+      "root": "server",
+      "framework": "express",
+      "entrypoint": "app.js",
+      "bindings": [
+        { "type": "service", "service": "ytdlp", "format": "url", "env": "YTDLP_SERVICE_URL" }
+      ]
+    },
+    "ytdlp": {
+      "root": "ytdlp",
+      "runtime": "python",
+      "entrypoint": "main:app"
     }
   },
   "rewrites": [
-    {
-      "source": "/api/((?!ytdlp$).*)",
-      "destination": "/api"
-    },
-    {
-      "source": "/((?!api/).*)",
-      "destination": "/index.html"
-    }
+    { "source": "/api/(.*)", "destination": { "service": "api" } },
+    { "source": "/(.*)", "destination": { "service": "web" } }
   ],
-  "crons": [
-    {
-      "path": "/api/heartbeat",
-      "schedule": "17 6 * * *"
-    }
-  ]
+  "crons": [{ "path": "/api/heartbeat", "schedule": "17 6 * * *" }]
 }

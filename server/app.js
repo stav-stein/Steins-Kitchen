@@ -1,5 +1,5 @@
 // The Express app: API routes plus the built client. index.js runs it as a normal
-// server (local, Docker); api/index.js hands it to Vercel as a function.
+// server (local, Docker); on Vercel it is the "api" service (see vercel.json).
 const path = require('path');
 const fs = require('fs');
 const express = require('express');

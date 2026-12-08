@@ -1,6 +1,7 @@
-"""Read an Instagram post's caption with yt-dlp (Vercel Python function).
+"""Read an Instagram post's caption with yt-dlp (internal Vercel Python service).
 
-The Node API calls this at /api/ytdlp with the post URL. It returns the caption, the
+The Node API calls this service (its address comes from the YTDLP_SERVICE_URL binding
+in vercel.json) with the post URL. It returns the caption, the
 author's username and the post's comments, without downloading any video.
 Only the app's own server may call it: the X-Internal-Key header must match a hash
 of the Anthropic key, which both functions can read.
@@ -8,12 +9,11 @@ of the Anthropic key, which both functions can read.
 
 import hashlib
 import hmac
-import json
 import os
-from http.server import BaseHTTPRequestHandler
 from urllib.parse import urlparse
 
 import yt_dlp
+from flask import Flask, jsonify, request
 from yt_dlp.networking.impersonate import ImpersonateTarget
 
 ALLOWED_HOSTS = ("instagram.com", "www.instagram.com", "m.instagram.com", "instagr.am")
@@ -61,28 +61,21 @@ def read_post(url):
         return slim(ydl.sanitize_info(info))
 
 
-class handler(BaseHTTPRequestHandler):
-    def _send(self, status, body):
-        data = json.dumps(body).encode()
-        self.send_response(status)
-        self.send_header("Content-Type", "application/json")
-        self.send_header("Content-Length", str(len(data)))
-        self.end_headers()
-        self.wfile.write(data)
+app = Flask(__name__)
 
-    def do_POST(self):
-        expected = internal_key()
-        given = self.headers.get("X-Internal-Key", "")
-        if not expected or not hmac.compare_digest(given, expected):
-            return self._send(403, {"error": "forbidden"})
-        try:
-            length = int(self.headers.get("Content-Length") or 0)
-            url = json.loads(self.rfile.read(length) or b"{}").get("url", "")
-        except (ValueError, json.JSONDecodeError):
-            return self._send(400, {"error": "bad request"})
-        if urlparse(url).hostname not in ALLOWED_HOSTS:
-            return self._send(400, {"error": "only Instagram links"})
-        try:
-            return self._send(200, read_post(url))
-        except Exception as err:  # yt-dlp raises many error types
-            return self._send(502, {"error": str(err).splitlines()[-1][:300]})
+
+@app.route("/", defaults={"path": ""}, methods=["POST"])
+@app.route("/<path:path>", methods=["POST"])
+def read(path):
+    expected = internal_key()
+    given = request.headers.get("X-Internal-Key", "")
+    if not expected or not hmac.compare_digest(given, expected):
+        return jsonify(error="forbidden"), 403
+    body = request.get_json(silent=True) or {}
+    url = body.get("url", "") if isinstance(body, dict) else ""
+    if urlparse(url).hostname not in ALLOWED_HOSTS:
+        return jsonify(error="only Instagram links"), 400
+    try:
+        return jsonify(read_post(url))
+    except Exception as err:  # yt-dlp raises many error types
+        return jsonify(error=str(err).splitlines()[-1][:300]), 502
