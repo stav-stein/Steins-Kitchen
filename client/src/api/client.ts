@@ -1,4 +1,5 @@
 import type { Recipe, RecipeExtraction, RecipeSource } from '../types/recipe';
+import { shrinkImagesForUpload } from '../utils/shrinkImages';
 
 const BASE = '/api';
 
@@ -52,8 +53,8 @@ export const api = {
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ text, sourceUrl }),
       }),
-    fromImage: (files: File | File[]) => {
-      const list = Array.isArray(files) ? files : [files];
+    fromImage: async (files: File | File[]) => {
+      const list = await shrinkImagesForUpload(Array.isArray(files) ? files : [files]);
       const form = new FormData();
       for (const file of list) {
         form.append('images', file);

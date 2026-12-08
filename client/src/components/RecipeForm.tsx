@@ -5,6 +5,7 @@ import { EMPTY_EXTRACTION } from '../types/recipe';
 import { recipeContentDir, recipeContentLang } from '../utils/recipeDirection';
 import { Icon } from './ui/Icon';
 import { Spinner } from './ui/Spinner';
+import { shrinkImagesForUpload } from '../utils/shrinkImages';
 
 function forFormState(initial: RecipeExtraction): RecipeExtraction {
   const { imageCandidates: _omit, ...rest } = initial;
@@ -73,8 +74,9 @@ export function RecipeForm({
     setUploading(true);
     setUploadError('');
     try {
+      const [small] = await shrinkImagesForUpload([file]);
       const form = new FormData();
-      form.append('image', file);
+      form.append('image', small);
       const res = await fetch('/api/upload', { method: 'POST', body: form });
       const body = await res.json().catch(() => null) as { error?: string } | null;
       if (!res.ok) {

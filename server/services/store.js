@@ -188,6 +188,10 @@ let store;
 function getStore() {
   if (!store) {
     const config = supabaseConfig();
+    if (!config && process.env.VERCEL) {
+      // Vercel's disk is read-only and wiped between requests, so recipes must live in Supabase.
+      throw new Error('Storage is not set up: add SUPABASE_URL and SUPABASE_SECRET_KEY in Vercel.');
+    }
     store = config ? createSupabaseStore(createSupabaseClient(config)) : createLocalStore();
   }
   return store;
