@@ -97,16 +97,15 @@ function postFromYtDlpInfo(info) {
   return { caption, comments: [...new Set(comments)], author };
 }
 
-/** Where the yt-dlp Python function lives when the app runs on Vercel. */
+/**
+ * Where the yt-dlp Python service lives when the app runs on Vercel. Vercel sets
+ * YTDLP_SERVICE_URL through the binding in vercel.json; elsewhere yt-dlp runs locally.
+ */
 function ytDlpServiceUrl() {
-  if (process.env.YTDLP_SERVICE_URL) return process.env.YTDLP_SERVICE_URL;
-  if (!process.env.VERCEL) return null;
-  // The production domain, not the per-deployment URL, which Vercel protects with a login.
-  const host = process.env.VERCEL_PROJECT_PRODUCTION_URL || process.env.VERCEL_URL;
-  return host ? `https://${host}/api/ytdlp` : null;
+  return (process.env.YTDLP_SERVICE_URL || '').trim() || null;
 }
 
-/** Shared with api/ytdlp.py: proves the request comes from this app's own server. */
+/** Shared with ytdlp/main.py: proves the request comes from this app's own server. */
 function ytDlpInternalKey() {
   const secret = (process.env.ANTHROPIC_API_KEY || '').trim();
   return require('crypto').createHash('sha256').update(`steins-kitchen-ytdlp:${secret}`).digest('hex');

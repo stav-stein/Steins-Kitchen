@@ -55,14 +55,18 @@ the dashboard to resume it.
 
 ## Hosting on Vercel (free)
 
-The app runs on Vercel's free Hobby plan; recipes and photos stay in Supabase.
-`vercel.json` holds the setup: the client is built to `client/dist`, every `/api/*`
-request goes to the Express app (`api/index.js`), Instagram posts are read by a small
-Python function (`api/ytdlp.py`, dependencies in `requirements.txt`), and a daily cron
-calls `/api/heartbeat` so the Supabase project doesn't pause.
+The app runs on Vercel's free Hobby plan as a project with three services (see
+`vercel.json`); recipes and photos stay in Supabase.
+
+- `web` (`client/`): the React app. Every path except `/api/*` goes here.
+- `api` (`server/`, entry `app.js`): the Express API, public at `/api/*`.
+- `ytdlp` (`ytdlp/`): a small internal Python service that reads Instagram posts. Only
+  `api` can reach it, through the `YTDLP_SERVICE_URL` binding.
+
+A daily cron calls `/api/heartbeat` so the Supabase project doesn't pause.
 
 1. Sign in at [vercel.com](https://vercel.com) with GitHub and choose **Add New → Project**.
-2. Import the `Steins-Kitchen` repository. Leave the build settings as they are.
+2. Import the `Steins-Kitchen` repository. Keep the Framework Preset on **Services**.
 3. Under **Environment Variables**, add `ANTHROPIC_API_KEY`, `SUPABASE_URL` and
    `SUPABASE_SECRET_KEY` (and `APIFY_TOKEN` if you use it), then **Deploy**.
 

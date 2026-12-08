@@ -8,3 +8,5 @@ server/data/uploads/*
 !server/data/uploads/.gitkeep
 *.log
 .DS_Store
+__pycache__/
+*.pyc
