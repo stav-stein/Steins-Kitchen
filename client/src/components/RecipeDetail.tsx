@@ -9,6 +9,7 @@ import { floatingActionIconBtn } from '../utils/floatingActionIconClasses';
 import { getRecipeShareUrl, recipeShareCopiedMessage, shareRecipe } from '../utils/shareRecipe';
 import { goBackOrHome } from '../utils/navigation';
 import { scaleIngredientQuantity } from '../utils/scaleIngredientQuantity';
+import { segmentStepText } from '../utils/stepIngredientChips';
 import {
   formatCountdownClock,
   formatTimerButtonLabel,
@@ -29,14 +30,15 @@ export function RecipeDetail({ recipe }: RecipeDetailProps) {
   const [cookMarked, setCookMarked] = useState(false);
   const [playMode, setPlayMode] = useState(false);
   const [playStepIndex, setPlayStepIndex] = useState(0);
-  const [playCheckedIngredients, setPlayCheckedIngredients] = useState<Record<number, boolean>>({});
-  const [gatherExpanded, setGatherExpanded] = useState(true);
+  const [checkedIngredients, setCheckedIngredients] = useState<Record<number, boolean>>({});
+  const [gatherExpanded, setGatherExpanded] = useState(false);
   const [ingredientMultiplier, setIngredientMultiplier] = useState<1 | 2 | 3>(1);
   const [stepTimerEndsAt, setStepTimerEndsAt] = useState<number | null>(null);
   const [stepTimerRemainingSec, setStepTimerRemainingSec] = useState<number | null>(null);
 
   useEffect(() => {
     setIngredientMultiplier(1);
+    setCheckedIngredients({});
   }, [recipe.id]);
 
   const playableSteps = useMemo(() => {
@@ -115,17 +117,33 @@ export function RecipeDetail({ recipe }: RecipeDetailProps) {
       return;
     }
     setPlayStepIndex(0);
-    setPlayCheckedIngredients({});
-    setGatherExpanded(true);
+    setGatherExpanded(false);
     setPlayMode(true);
   };
 
-  const togglePlayIngredient = (index: number) => {
-    setPlayCheckedIngredients(prev => ({ ...prev, [index]: !prev[index] }));
+  const toggleIngredient = (index: number) => {
+    setCheckedIngredients(prev => ({ ...prev, [index]: !prev[index] }));
   };
 
+  /** Step text with each ingredient mention shown as a chip stating the exact amount. */
+  const renderStepText = (text: string, size: 'base' | 'large' = 'base') =>
+    segmentStepText(text, recipe.ingredients, ingredientMultiplier).map((seg, i) =>
+      seg.kind === 'text' ? (
+        <span key={i}>{seg.text}</span>
+      ) : (
+        <span
+          key={i}
+          className={`inline-flex items-center align-baseline rounded-full bg-primary-fixed text-on-primary-fixed
+            font-semibold not-italic whitespace-nowrap mx-0.5
+            ${size === 'large' ? 'px-2.5 py-0.5 text-[0.85em] font-body' : 'px-2 py-px text-[0.92em]'}`}
+        >
+          {seg.text}
+        </span>
+      ),
+    );
+
   const ingredientsInPlay = recipe.ingredients;
-  const playIngReadyCount = ingredientsInPlay.filter((_, i) => playCheckedIngredients[i]).length;
+  const playIngReadyCount = ingredientsInPlay.filter((_, i) => checkedIngredients[i]).length;
   const stepProgressPct =
     playableSteps.length > 0 ? ((playStepIndex + 1) / playableSteps.length) * 100 : 0;
 
@@ -372,27 +390,41 @@ export function RecipeDetail({ recipe }: RecipeDetailProps) {
             </div>
           </div>
           <div dir={contentDir} lang={contentLang} className="space-y-3">
-            {recipe.ingredients.map((ing, i) => (
-              <div key={i} className="flex items-start gap-3 py-2 border-b border-outline-variant/40 last:border-0">
-                <div className="w-6 h-6 rounded-full bg-primary-fixed flex items-center justify-center shrink-0 mt-0.5">
-                  <span className="text-[10px] font-bold text-primary">{i + 1}</span>
-                </div>
-                <div>
-                  <span className="text-on-background font-medium">
-                    {[
-                      scaleIngredientQuantity(ing.quantity, ingredientMultiplier),
-                      ing.unit,
-                      ing.name,
-                    ]
-                      .filter(Boolean)
-                      .join(' ')}
+            {recipe.ingredients.map((ing, i) => {
+              const checked = !!checkedIngredients[i];
+              const id = `ing-${recipe.id}-${i}`;
+              return (
+                <label
+                  key={i}
+                  htmlFor={id}
+                  className="flex items-start gap-3 py-2 border-b border-outline-variant/40 last:border-0 cursor-pointer"
+                >
+                  <input
+                    id={id}
+                    type="checkbox"
+                    checked={checked}
+                    onChange={() => toggleIngredient(i)}
+                    className="mt-0.5 h-5 w-5 shrink-0 rounded-md border-2 border-primary
+                      bg-surface-container-lowest text-primary accent-primary focus:ring-2
+                      focus:ring-primary/30 focus:ring-offset-2 focus:ring-offset-background"
+                  />
+                  <span className={checked ? 'line-through text-on-surface-variant' : ''}>
+                    <span className={checked ? '' : 'text-on-background font-medium'}>
+                      {[
+                        scaleIngredientQuantity(ing.quantity, ingredientMultiplier),
+                        ing.unit,
+                        ing.name,
+                      ]
+                        .filter(Boolean)
+                        .join(' ')}
+                    </span>
+                    {ing.note && (
+                      <span className="text-on-surface-variant text-sm"> — {ing.note}</span>
+                    )}
                   </span>
-                  {ing.note && (
-                    <span className="text-on-surface-variant text-sm"> — {ing.note}</span>
-                  )}
-                </div>
-              </div>
-            ))}
+                </label>
+              );
+            })}
           </div>
         </section>
 
@@ -408,7 +440,7 @@ export function RecipeDetail({ recipe }: RecipeDetailProps) {
                   flex items-center justify-center font-bold text-sm">
                   {step.order}
                 </div>
-                <p className="text-on-surface leading-relaxed pt-1">{step.text}</p>
+                <p className="text-on-surface leading-loose pt-0.5">{renderStepText(step.text)}</p>
               </div>
             ))}
           </div>
@@ -598,7 +630,7 @@ export function RecipeDetail({ recipe }: RecipeDetailProps) {
                           ]
                             .filter(Boolean)
                             .join(' ');
-                          const checked = !!playCheckedIngredients[i];
+                          const checked = !!checkedIngredients[i];
                           const id = `cook-ing-${recipe.id}-${i}`;
                           return (
                             <li key={i}>
@@ -611,7 +643,7 @@ export function RecipeDetail({ recipe }: RecipeDetailProps) {
                                   id={id}
                                   type="checkbox"
                                   checked={checked}
-                                  onChange={() => togglePlayIngredient(i)}
+                                  onChange={() => toggleIngredient(i)}
                                   className="mt-0.5 h-5 w-5 shrink-0 rounded-md border-2 border-primary
                                     bg-surface-container-lowest text-primary accent-primary focus:ring-2
                                     focus:ring-primary/30 focus:ring-offset-2 focus:ring-offset-surface-container-low"
@@ -680,7 +712,7 @@ export function RecipeDetail({ recipe }: RecipeDetailProps) {
                     })}
                   </p>
                   <p className="font-headline text-xl md:text-2xl italic text-on-background leading-snug">
-                    {playableSteps[playStepIndex]?.text}
+                    {renderStepText(playableSteps[playStepIndex]?.text ?? '', 'large')}
                   </p>
                   {stepTimerOptions.length > 0 && (
                     <div className="mt-4 pt-4 border-t border-outline-variant/25">
