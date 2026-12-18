@@ -8,6 +8,8 @@ const cors = require('cors');
 const extractRoutes = require('./routes/extract');
 const recipesRoutes = require('./routes/recipes');
 const uploadRoutes = require('./routes/upload');
+const authRoutes = require('./routes/auth');
+const { requireLogin } = require('./services/auth');
 
 const app = express();
 
@@ -18,9 +20,10 @@ app.use(express.json({ limit: '10mb' }));
 // Images saved before the move to Supabase, and all images in local development.
 if (fs.existsSync(UPLOADS_DIR)) app.use('/uploads', express.static(UPLOADS_DIR));
 
-app.use('/api/extract', extractRoutes);
+app.use('/api/auth', authRoutes);
+app.use('/api/extract', requireLogin, extractRoutes);
 app.use('/api/recipes', recipesRoutes);
-app.use('/api/upload', uploadRoutes);
+app.use('/api/upload', requireLogin, uploadRoutes);
 
 // Free Supabase projects pause after about a week without activity. A scheduled job
 // (Vercel cron, see vercel.json) or the long-running server calls this once a day.

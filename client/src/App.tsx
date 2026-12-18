@@ -1,4 +1,5 @@
 import { Routes, Route, Navigate } from 'react-router-dom';
+import { RequireLogin } from './components/RequireLogin';
 import { Shell } from './components/Shell';
 import { Cookbook } from './pages/Cookbook';
 import { AddRecipe } from './pages/AddRecipe';
@@ -24,9 +25,9 @@ export default function App() {
     <Routes>
       {/* Full-screen pages (no shell nav) */}
       <Route path="/recipe/:id" element={<RecipeDetailPage />} />
-      <Route path="/edit/:id" element={<EditRecipePage />} />
+      <Route path="/edit/:id" element={<RequireLogin><EditRecipePage /></RequireLogin>} />
       {/* Shell pages */}
-      <Route path="/*" element={<ShellRoutes />} />
+      <Route path="/*" element={<RequireLogin><ShellRoutes /></RequireLogin>} />
     </Routes>
   );
 }

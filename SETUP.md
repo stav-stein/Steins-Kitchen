@@ -67,8 +67,12 @@ A daily cron calls `/api/heartbeat` so the Supabase project doesn't pause.
 
 1. Sign in at [vercel.com](https://vercel.com) with GitHub and choose **Add New → Project**.
 2. Import the `Steins-Kitchen` repository. Keep the Framework Preset on **Services**.
-3. Under **Environment Variables**, add `ANTHROPIC_API_KEY`, `SUPABASE_URL` and
-   `SUPABASE_SECRET_KEY` (and `APIFY_TOKEN` if you use it), then **Deploy**.
+3. Under **Environment Variables**, add `ANTHROPIC_API_KEY`, `SUPABASE_URL`,
+   `SUPABASE_SECRET_KEY` and `APP_PASSWORD` (and `APIFY_TOKEN` if you use it), then **Deploy**.
+
+`APP_PASSWORD` is the family's shared password, at least 12 characters. Without it the app
+stays locked. Anyone with a recipe's link can read that one recipe; the full cookbook,
+adding, editing and deleting need the password. Changing it signs everyone out.
 
 Photos are shrunk in the browser before upload, because Vercel accepts about 4.5 MB per
 request. The Dockerfile still works for hosts that run a normal server.
