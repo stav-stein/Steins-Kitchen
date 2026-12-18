@@ -1,6 +1,7 @@
 import { useTranslation } from 'react-i18next';
 import { Link } from 'react-router-dom';
 import { NavBar } from './NavBar';
+import { useAuthStore } from '../store/useAuthStore';
 
 interface ShellProps {
   children: React.ReactNode;
@@ -8,6 +9,7 @@ interface ShellProps {
 
 export function Shell({ children }: ShellProps) {
   const { t } = useTranslation();
+  const { required, logout } = useAuthStore();
 
   const shellGutter = 'mx-auto w-full max-w-6xl px-4 sm:px-6 lg:px-8';
 
@@ -26,6 +28,15 @@ export function Shell({ children }: ShellProps) {
               {t('app.name')}
             </Link>
           </h1>
+          {required && (
+            <button
+              type="button"
+              onClick={() => void logout()}
+              className="text-sm text-on-surface-variant hover:text-primary"
+            >
+              {t('auth.signOut')}
+            </button>
+          )}
         </div>
       </header>
 

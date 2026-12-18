@@ -211,5 +211,16 @@
     "copyLink": "Copy link",
     "linkCopied": "Link copied!",
     "shareTitle": "Check out this recipe"
+  },
+  "auth": {
+    "title": "Sign in",
+    "intro": "Enter the family password to open the cookbook.",
+    "password": "Password",
+    "submit": "Sign in",
+    "signOut": "Sign out",
+    "wrong": "Wrong password. Try again.",
+    "failed": "Couldn't sign in. Please try again.",
+    "offline": "Couldn't reach the server.",
+    "retry": "Try again"
   }
 }

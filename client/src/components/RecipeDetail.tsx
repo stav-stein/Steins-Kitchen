@@ -20,9 +20,11 @@ import { Toast } from './ui/Toast';
 
 interface RecipeDetailProps {
   recipe: Recipe;
+  /** Opened from a shared link without a login: hide everything that changes the recipe. */
+  readOnly?: boolean;
 }
 
-export function RecipeDetail({ recipe }: RecipeDetailProps) {
+export function RecipeDetail({ recipe, readOnly = false }: RecipeDetailProps) {
   const { t } = useTranslation();
   const navigate = useNavigate();
   const { toggleFavorite, markCooked, deleteRecipe } = useRecipeStore();
@@ -243,14 +245,16 @@ export function RecipeDetail({ recipe }: RecipeDetailProps) {
         </button>
 
         <div className="absolute top-4 end-4 flex items-center gap-2">
-          <button
-            type="button"
-            onClick={() => navigate(`/edit/${recipe.id}`)}
-            aria-label={r('edit')}
-            className={floatingActionIconBtn}
-          >
-            <Icon name="edit" size={20} />
-          </button>
+          {!readOnly && (
+            <button
+              type="button"
+              onClick={() => navigate(`/edit/${recipe.id}`)}
+              aria-label={r('edit')}
+              className={floatingActionIconBtn}
+            >
+              <Icon name="edit" size={20} />
+            </button>
+          )}
           <button
             type="button"
             onClick={handleShare}
@@ -267,13 +271,15 @@ export function RecipeDetail({ recipe }: RecipeDetailProps) {
           >
             <Icon name="link" size={20} />
           </button>
-          <button
-            type="button"
-            onClick={() => toggleFavorite(recipe.id)}
-            className={floatingActionIconBtn}
-          >
-            <Icon name="favorite" filled={recipe.isFavorite} size={20} />
-          </button>
+          {!readOnly && (
+            <button
+              type="button"
+              onClick={() => toggleFavorite(recipe.id)}
+              className={floatingActionIconBtn}
+            >
+              <Icon name="favorite" filled={recipe.isFavorite} size={20} />
+            </button>
+          )}
         </div>
 
         <button
@@ -483,34 +489,42 @@ export function RecipeDetail({ recipe }: RecipeDetailProps) {
         {/* Actions: primary labeled buttons, then separator, then icon-only */}
         <div dir={contentDir} lang={contentLang} className="flex flex-col gap-3 pt-1">
           <div className="flex flex-col sm:flex-row sm:items-stretch gap-3">
-            <button
-              type="button"
-              onClick={handleMarkCooked}
-              disabled={cookMarked}
-              className={`flex-1 flex items-center justify-center gap-2 py-3.5 rounded-full
-                font-label font-bold uppercase tracking-wider text-xs transition-colors
-                ${cookMarked
-                  ? 'bg-primary-fixed text-primary'
-                  : 'bg-primary text-on-primary hover:bg-primary-container hover:text-on-primary-container'}`}
-            >
-              <Icon name={cookMarked ? 'check_circle' : 'outdoor_grill'} filled={cookMarked} size={18} />
-              {cookMarked ? r('markedCooked') : r('markCooked')}
-            </button>
-            <button
-              type="button"
-              onClick={() => navigate(`/edit/${recipe.id}`)}
-              className="flex-1 flex items-center justify-center gap-2 py-3 rounded-full
-                bg-surface-container text-on-surface font-label font-bold uppercase tracking-wider text-xs
-                hover:bg-surface-container-high transition-colors"
-            >
-              <Icon name="edit" size={16} />
-              {r('edit')}
-            </button>
-            <span
-              className="hidden sm:block w-px shrink-0 self-stretch min-h-[2.75rem] bg-outline-variant/50 sm:my-0.5"
-              aria-hidden
-            />
-            <span className="sm:hidden w-full h-px bg-outline-variant/50 shrink-0" aria-hidden />
+            {!readOnly && (
+              <button
+                type="button"
+                onClick={handleMarkCooked}
+                disabled={cookMarked}
+                className={`flex-1 flex items-center justify-center gap-2 py-3.5 rounded-full
+                  font-label font-bold uppercase tracking-wider text-xs transition-colors
+                  ${cookMarked
+                    ? 'bg-primary-fixed text-primary'
+                    : 'bg-primary text-on-primary hover:bg-primary-container hover:text-on-primary-container'}`}
+              >
+                <Icon name={cookMarked ? 'check_circle' : 'outdoor_grill'} filled={cookMarked} size={18} />
+                {cookMarked ? r('markedCooked') : r('markCooked')}
+              </button>
+            )}
+            {!readOnly && (
+              <button
+                type="button"
+                onClick={() => navigate(`/edit/${recipe.id}`)}
+                className="flex-1 flex items-center justify-center gap-2 py-3 rounded-full
+                  bg-surface-container text-on-surface font-label font-bold uppercase tracking-wider text-xs
+                  hover:bg-surface-container-high transition-colors"
+              >
+                <Icon name="edit" size={16} />
+                {r('edit')}
+              </button>
+            )}
+            {!readOnly && (
+              <>
+                <span
+                  className="hidden sm:block w-px shrink-0 self-stretch min-h-[2.75rem] bg-outline-variant/50 sm:my-0.5"
+                  aria-hidden
+                />
+                <span className="sm:hidden w-full h-px bg-outline-variant/50 shrink-0" aria-hidden />
+              </>
+            )}
             <div className="flex items-center justify-center gap-2 shrink-0 sm:ps-1">
               <button
                 type="button"
@@ -530,15 +544,17 @@ export function RecipeDetail({ recipe }: RecipeDetailProps) {
               >
                 <Icon name="link" size={20} />
               </button>
-              <button
-                type="button"
-                onClick={handleDelete}
-                aria-label={r('delete')}
-                className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full border border-error/30
-                  text-error transition-colors hover:bg-error-container active:scale-95"
-              >
-                <Icon name="delete" size={20} />
-              </button>
+              {!readOnly && (
+                <button
+                  type="button"
+                  onClick={handleDelete}
+                  aria-label={r('delete')}
+                  className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full border border-error/30
+                    text-error transition-colors hover:bg-error-container active:scale-95"
+                >
+                  <Icon name="delete" size={20} />
+                </button>
+              )}
             </div>
           </div>
         </div>

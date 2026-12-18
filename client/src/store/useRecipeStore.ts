@@ -7,6 +7,7 @@ interface RecipeStore {
   loading: boolean;
   error: string | null;
   loadRecipes: () => Promise<void>;
+  clear: () => void;
   saveRecipe: (extraction: RecipeExtraction, source: RecipeSource) => Promise<Recipe>;
   updateRecipe: (id: string, data: Partial<Recipe>) => Promise<void>;
   deleteRecipe: (id: string) => Promise<void>;
@@ -28,6 +29,8 @@ export const useRecipeStore = create<RecipeStore>((set, get) => ({
       set({ error: (err as Error).message, loading: false });
     }
   },
+
+  clear: () => set({ recipes: [], error: null }),
 
   saveRecipe: async (extraction, source) => {
     const recipe = await api.recipes.create({ ...extraction, source });
