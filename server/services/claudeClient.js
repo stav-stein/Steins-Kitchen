@@ -52,10 +52,14 @@ Rules:
 - difficulty: easy = simple, under 30 min; medium = some skill; hard = advanced techniques.
 - For ingredients, split properly: "2 cups flour" -> quantity "2", unit "cups", name "flour". Use "" for a missing quantity or unit. Keep section headings (e.g. "For the sauce") out of the ingredient list; mention them in the ingredient note instead.
 - Steps: one step per instruction, numbered from 1, without the leading number in the text. When a step uses an ingredient, refer to it by the same name as in the ingredient list (e.g. "olive oil", not "the oil"), so the app can show its amount.
-- Times are in minutes; use 0 when the source does not say. servings: use 0 when unknown.
+- Times are in minutes; use 0 when the source does not say.
+- servings: use the number the source gives. If it gives none, estimate a realistic number from the ingredient amounts and the kind of dish (this is the one value you may estimate). Never use 0.
 - Tags: include category (breakfast/lunch/dinner/dessert/snack), dietary (vegan/vegetarian/gluten-free) when clearly true, cuisine, and key ingredients. Lowercase, in the recipe's language.
 - Use "" for note and notes when there is nothing to add.
 - If the content does not contain a recipe at all, set found to false and leave the other fields empty.`;
+
+// Used when the model still answers 0 servings despite the prompt.
+const DEFAULT_SERVINGS = 4;
 
 const RECIPE_SCHEMA = {
   type: 'object',
@@ -138,7 +142,7 @@ function toRecipe(data) {
   const recipe = {
     title: data.title,
     description: data.description,
-    servings: data.servings,
+    servings: data.servings >= 1 ? data.servings : DEFAULT_SERVINGS,
     prepTimeMinutes: data.prepTimeMinutes,
     cookTimeMinutes: data.cookTimeMinutes,
     difficulty: data.difficulty,

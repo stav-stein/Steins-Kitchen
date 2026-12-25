@@ -21,6 +21,28 @@ function inferImageModeFromUrl(imageUrl: string): 'url' | 'upload' {
   return 'url';
 }
 
+type NumberField = 'prepTimeMinutes' | 'cookTimeMinutes' | 'servings';
+
+/** Typed text to a whole number: servings are at least 1, times at least 0. */
+function parseNumberField(field: NumberField, text: string): number {
+  const n = Math.round(parseFloat(text));
+  if (!Number.isFinite(n)) return field === 'servings' ? EMPTY_EXTRACTION.servings : 0;
+  return Math.max(field === 'servings' ? 1 : 0, n);
+}
+
+function initialNumberText(initial: RecipeExtraction): Record<NumberField, string> {
+  return {
+    prepTimeMinutes: String(initial.prepTimeMinutes || 0),
+    cookTimeMinutes: String(initial.cookTimeMinutes || 0),
+    // Older recipes were saved with 0 servings when the source gave none.
+    servings: String(initial.servings || EMPTY_EXTRACTION.servings),
+  };
+}
+
+function parseTags(text: string): string[] {
+  return text.split(',').map(s => s.trim()).filter(Boolean);
+}
+
 interface RecipeFormProps {
   initial?: RecipeExtraction;
   onSave: (data: RecipeExtraction) => void;
@@ -38,6 +60,9 @@ export function RecipeForm({
 }: RecipeFormProps) {
   const { t } = useTranslation();
   const [data, setData] = useState<RecipeExtraction>(() => forFormState(initial));
+  // These fields keep their text as typed; handleSubmit turns it into the saved values.
+  const [numberText, setNumberText] = useState(() => initialNumberText(forFormState(initial)));
+  const [tagsText, setTagsText] = useState(() => forFormState(initial).tags.join(', '));
   const [imageMode, setImageMode] = useState<'url' | 'upload'>(() =>
     inferImageModeFromUrl(forFormState(initial).imageUrl || ''),
   );
@@ -47,6 +72,9 @@ export function RecipeForm({
 
   const set = <K extends keyof RecipeExtraction>(key: K, val: RecipeExtraction[K]) =>
     setData(d => ({ ...d, [key]: val }));
+
+  const setNumberField = (field: NumberField, text: string) =>
+    setNumberText(cur => ({ ...cur, [field]: text }));
 
   // Ingredients
   const updateIngredient = (idx: number, field: keyof Ingredient, val: string) => {
@@ -97,7 +125,14 @@ export function RecipeForm({
 
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
-    onSave(data);
+    // Submitting with the keyboard doesn't blur the field, so parse the current text here.
+    onSave({
+      ...data,
+      prepTimeMinutes: parseNumberField('prepTimeMinutes', numberText.prepTimeMinutes),
+      cookTimeMinutes: parseNumberField('cookTimeMinutes', numberText.cookTimeMinutes),
+      servings: parseNumberField('servings', numberText.servings),
+      tags: parseTags(tagsText),
+    });
   };
 
   const inputCls = `w-full px-4 py-3 rounded-xl bg-surface-container border border-outline-variant
@@ -285,30 +320,33 @@ export function RecipeForm({
         <div>
           <label className={labelCls}>{t('form.prepTime')}</label>
           <input
-            type="number"
-            min={0}
-            value={data.prepTimeMinutes}
-            onChange={e => set('prepTimeMinutes', Number(e.target.value))}
+            type="text"
+            inputMode="numeric"
+            value={numberText.prepTimeMinutes}
+            onChange={e => setNumberField('prepTimeMinutes', e.target.value)}
+            onBlur={e => setNumberField('prepTimeMinutes', String(parseNumberField('prepTimeMinutes', e.target.value)))}
             className={inputCls}
           />
         </div>
         <div>
           <label className={labelCls}>{t('form.cookTime')}</label>
           <input
-            type="number"
-            min={0}
-            value={data.cookTimeMinutes}
-            onChange={e => set('cookTimeMinutes', Number(e.target.value))}
+            type="text"
+            inputMode="numeric"
+            value={numberText.cookTimeMinutes}
+            onChange={e => setNumberField('cookTimeMinutes', e.target.value)}
+            onBlur={e => setNumberField('cookTimeMinutes', String(parseNumberField('cookTimeMinutes', e.target.value)))}
             className={inputCls}
           />
         </div>
         <div>
           <label className={labelCls}>{t('form.servings')}</label>
           <input
-            type="number"
-            min={1}
-            value={data.servings}
-            onChange={e => set('servings', Number(e.target.value))}
+            type="text"
+            inputMode="numeric"
+            value={numberText.servings}
+            onChange={e => setNumberField('servings', e.target.value)}
+            onBlur={e => setNumberField('servings', String(parseNumberField('servings', e.target.value)))}
             className={inputCls}
           />
         </div>
@@ -347,8 +385,8 @@ export function RecipeForm({
       <div>
         <label className={labelCls}>{t('form.tags')}</label>
         <input
-          value={data.tags.join(', ')}
-          onChange={e => set('tags', e.target.value.split(',').map(s => s.trim()).filter(Boolean))}
+          value={tagsText}
+          onChange={e => setTagsText(e.target.value)}
           placeholder="dinner, italian, quick..."
           dir={contentDir}
           lang={contentLang}
