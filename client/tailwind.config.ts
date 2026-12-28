@@ -52,9 +52,9 @@ export default {
         'surface-tint':              '#4c644c',
       },
       fontFamily: {
-        headline: ['Newsreader', 'Georgia', 'serif'],
-        body:     ['Plus Jakarta Sans', 'system-ui', 'sans-serif'],
-        label:    ['Plus Jakarta Sans', 'system-ui', 'sans-serif'],
+        headline: ['Newsreader', 'Rubik', 'Georgia', 'serif'],
+        body:     ['Plus Jakarta Sans', 'Rubik', 'system-ui', 'sans-serif'],
+        label:    ['Plus Jakarta Sans', 'Rubik', 'system-ui', 'sans-serif'],
       },
       borderRadius: {
         DEFAULT: '0.25rem',

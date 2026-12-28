@@ -333,7 +333,7 @@ export function RecipeDetail({ recipe, readOnly = false }: RecipeDetailProps) {
             { icon: 'schedule', label: r('prep'), value: `${recipe.prepTimeMinutes}` },
             { icon: 'local_fire_department', label: r('cook'), value: `${recipe.cookTimeMinutes}` },
             { icon: 'timer', label: r('total'), value: `${totalTime}` },
-            { icon: 'people', label: r('servings'), value: `${recipe.servings}` },
+            { icon: 'people', label: r('servings'), value: recipe.servings > 0 ? `${recipe.servings}` : '—' },
           ].map(stat => (
             <div key={stat.label} className="flex flex-col items-center text-center">
               <Icon name={stat.icon} className="text-primary mb-1" size={20} />
